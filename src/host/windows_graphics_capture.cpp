@@ -53,6 +53,9 @@ struct WindowsGraphicsCapture::Impl
     std::atomic<std::uint64_t> frameIntervalTicksMaximum{ 0 };
     std::atomic<std::int64_t> lastFrameSystemTime{ 0 };
     std::atomic<std::int64_t> latestFrameSystemTime{ 0 };
+    std::atomic<std::uint64_t> callbackFrameAgeTicksTotal{ 0 };
+    std::atomic<std::uint64_t> callbackFrameAgeCount{ 0 };
+    std::atomic<std::uint64_t> callbackFrameAgeTicksMaximum{ 0 };
     bool apartmentInitialised = false;
 };
 
@@ -185,6 +188,28 @@ bool WindowsGraphicsCapture::Start(
                     // This measures when Windows produced the frame, independent of
                     // callback scheduling and the time spent draining the frame pool.
                     const auto frameSystemTime = frame.SystemRelativeTime().count();
+
+                    // Measure how old the compositor frame already is when the
+                    // FrameArrived worker callback begins processing it.
+                    if (impl_->qpcFrequency.QuadPart > 0)
+                    {
+                        const double callbackStart100ns =
+                            static_cast<double>(callbackStart.QuadPart) * 10000000.0
+                            / static_cast<double>(impl_->qpcFrequency.QuadPart);
+                        const double age100ns = callbackStart100ns
+                            - static_cast<double>(frameSystemTime);
+                        if (age100ns >= 0.0
+                            && age100ns <= static_cast<double>(UINT64_MAX))
+                        {
+                            const auto ageTicks = static_cast<std::uint64_t>(age100ns);
+                            impl_->callbackFrameAgeTicksTotal.fetch_add(
+                                ageTicks, std::memory_order_relaxed);
+                            impl_->callbackFrameAgeCount.fetch_add(
+                                1, std::memory_order_relaxed);
+                            UpdateMaximum(impl_->callbackFrameAgeTicksMaximum, ageTicks);
+                        }
+                    }
+
                     const auto previousFrameSystemTime = impl_->lastFrameSystemTime.exchange(
                         frameSystemTime, std::memory_order_relaxed);
                     if (previousFrameSystemTime > 0 && frameSystemTime > previousFrameSystemTime)
@@ -318,6 +343,9 @@ void WindowsGraphicsCapture::Stop() noexcept
     impl_->frameIntervalTicksMaximum.store(0);
     impl_->lastFrameSystemTime.store(0);
     impl_->latestFrameSystemTime.store(0);
+    impl_->callbackFrameAgeTicksTotal.store(0);
+    impl_->callbackFrameAgeCount.store(0);
+    impl_->callbackFrameAgeTicksMaximum.store(0);
 
     if (impl_->apartmentInitialised)
     {
@@ -382,6 +410,22 @@ double WindowsGraphicsCapture::LatestFrameAgeMs() const noexcept
         return -1.0;
 
     return age100ns / 10000.0;
+}
+
+double WindowsGraphicsCapture::AverageCallbackFrameAgeMs() const noexcept
+{
+    const auto count = impl_->callbackFrameAgeCount.load(std::memory_order_relaxed);
+    if (count == 0) return 0.0;
+    return static_cast<double>(
+        impl_->callbackFrameAgeTicksTotal.load(std::memory_order_relaxed))
+        / (10000.0 * static_cast<double>(count));
+}
+
+double WindowsGraphicsCapture::MaximumCallbackFrameAgeMs() const noexcept
+{
+    return static_cast<double>(
+        impl_->callbackFrameAgeTicksMaximum.load(std::memory_order_relaxed))
+        / 10000.0;
 }
 
 UINT WindowsGraphicsCapture::FrameWidth() const noexcept
