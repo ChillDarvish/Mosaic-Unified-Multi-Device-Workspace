@@ -52,6 +52,7 @@ struct WindowsGraphicsCapture::Impl
     std::atomic<std::uint64_t> frameIntervalCount{ 0 };
     std::atomic<std::uint64_t> frameIntervalTicksMaximum{ 0 };
     std::atomic<std::int64_t> lastFrameSystemTime{ 0 };
+    std::atomic<std::int64_t> latestFrameSystemTime{ 0 };
     bool apartmentInitialised = false;
 };
 
@@ -240,6 +241,7 @@ bool WindowsGraphicsCapture::Start(
                         impl_->frameWidth.store(width);
                         impl_->frameHeight.store(height);
                         impl_->framesReceived.fetch_add(1);
+                        impl_->latestFrameSystemTime.store(frameSystemTime, std::memory_order_relaxed);
                     }
 
                     LARGE_INTEGER callbackEnd{};
@@ -315,6 +317,7 @@ void WindowsGraphicsCapture::Stop() noexcept
     impl_->frameIntervalCount.store(0);
     impl_->frameIntervalTicksMaximum.store(0);
     impl_->lastFrameSystemTime.store(0);
+    impl_->latestFrameSystemTime.store(0);
 
     if (impl_->apartmentInitialised)
     {
@@ -358,6 +361,27 @@ double WindowsGraphicsCapture::MaximumFrameIntervalMs() const noexcept
 {
     return static_cast<double>(impl_->frameIntervalTicksMaximum.load(std::memory_order_relaxed))
         / 10000.0;
+}
+
+double WindowsGraphicsCapture::LatestFrameAgeMs() const noexcept
+{
+    const auto frameTime = impl_->latestFrameSystemTime.load(std::memory_order_relaxed);
+    const auto frequency = impl_->qpcFrequency.QuadPart;
+    if (frameTime <= 0 || frequency <= 0)
+        return -1.0;
+
+    LARGE_INTEGER now{};
+    if (!QueryPerformanceCounter(&now) || now.QuadPart < 0)
+        return -1.0;
+
+    // SystemRelativeTime is QPC time expressed in 100-nanosecond units.
+    const double now100ns = static_cast<double>(now.QuadPart) * 10000000.0
+        / static_cast<double>(frequency);
+    const double age100ns = now100ns - static_cast<double>(frameTime);
+    if (age100ns < 0.0)
+        return -1.0;
+
+    return age100ns / 10000.0;
 }
 
 UINT WindowsGraphicsCapture::FrameWidth() const noexcept
