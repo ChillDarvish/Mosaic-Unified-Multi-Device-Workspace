@@ -14,7 +14,7 @@ namespace
     {
         if (!condition)
         {
-            std::cerr << "FAIL: " << description << '\\n';
+            std::cerr << "FAIL: " << description << '\n';
             ++failures;
         }
     }
@@ -89,10 +89,10 @@ int main()
 
     if (failures != 0)
     {
-        std::cerr << failures << " protocol test(s) failed.\\n";
+        std::cerr << failures << " protocol test(s) failed.\n";
         return 1;
     }
 
-    std::cout << "All Mosaic protocol tests passed.\\n";
+    std::cout << "All Mosaic protocol tests passed.\n";
     return 0;
 }
