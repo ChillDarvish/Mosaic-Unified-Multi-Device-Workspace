@@ -76,7 +76,7 @@ void HostNetworkServer::Run()
         if (!incoming.IsOpen())
         {
             if (!stopping_.load())
-                std::cerr << "Mosaic Host accept failed: " << error << '\\n';
+                std::cerr << "Mosaic Host accept failed: " << error << '\n';
             continue;
         }
 
@@ -92,7 +92,7 @@ void HostNetworkServer::Run()
             || !std::equal(payload.begin(), payload.end(), kAgentHello.begin()))
         {
             std::cerr << "Rejected a client with an invalid Mosaic Agent handshake. "
-                      << error << '\\n';
+                      << error << '\n';
             continue;
         }
 
@@ -102,12 +102,12 @@ void HostNetworkServer::Run()
         };
         if (!incoming.SendPacket(welcome, kHostWelcome, error))
         {
-            std::cerr << "Could not send Mosaic Welcome: " << error << '\\n';
+            std::cerr << "Could not send Mosaic Welcome: " << error << '\n';
             continue;
         }
 
         connected_.store(true);
-        std::cout << "Mosaic Agent connected.\\n";
+        std::cout << "Mosaic Agent connected.\n";
         while (!stopping_.load() && incoming.IsOpen())
         {
             if (!incoming.WaitReadable(100))
@@ -132,6 +132,6 @@ void HostNetworkServer::Run()
 
         incoming.Close();
         connected_.store(false);
-        std::cout << "Mosaic Agent disconnected.\\n";
+        std::cout << "Mosaic Agent disconnected.\n";
     }
 }
