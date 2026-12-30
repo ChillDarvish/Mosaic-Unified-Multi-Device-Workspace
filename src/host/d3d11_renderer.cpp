@@ -339,148 +339,132 @@ void D3D11Renderer::DrawRegion(
     context_->Draw(4, 0);
 }
 
-void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture, bool singleSource)
+void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture,
+    bool singleSource, ID3D11ShaderResourceView* remoteTexture)
 {
-    if (!IsReady())
-        return;
+    if (!IsReady()) return;
 
     constexpr float background[] = {0.035f, 0.04f, 0.05f, 1.0f};
     context_->OMSetRenderTargets(1, renderTarget_.GetAddressOf(), nullptr);
     context_->ClearRenderTargetView(renderTarget_.Get(), background);
 
-    const D3D11_VIEWPORT viewport{
-        0.0f,
-        0.0f,
-        static_cast<float>(width_),
-        static_cast<float>(height_),
-        0.0f,
-        1.0f
-    };
-
+    const D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(width_),
+        static_cast<float>(height_), 0.0f, 1.0f};
     context_->RSSetViewports(1, &viewport);
     context_->IASetInputLayout(nullptr);
     context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     context_->VSSetShader(vertexShader_.Get(), nullptr, 0);
     context_->PSSetShader(pixelShader_.Get(), nullptr, 0);
-
     ID3D11Buffer* constantsBuffer = constantsBuffer_.Get();
     context_->VSSetConstantBuffers(0, 1, &constantsBuffer);
     context_->PSSetConstantBuffers(0, 1, &constantsBuffer);
-
     ID3D11SamplerState* sampler = samplerState_.Get();
     context_->PSSetSamplers(0, 1, &sampler);
 
-    UINT sourceWidth = 0;
-    UINT sourceHeight = 0;
-    if (desktopTexture != nullptr)
+    const auto dimensions = [](ID3D11ShaderResourceView* view, UINT& width, UINT& height)
     {
+        width = height = 0;
+        if (!view) return;
         Microsoft::WRL::ComPtr<ID3D11Resource> resource;
-        desktopTexture->GetResource(resource.GetAddressOf());
+        view->GetResource(resource.GetAddressOf());
         Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
         if (SUCCEEDED(resource.As(&texture)))
         {
-            D3D11_TEXTURE2D_DESC description{};
-            texture->GetDesc(&description);
-            sourceWidth = description.Width;
-            sourceHeight = description.Height;
+            D3D11_TEXTURE2D_DESC desc{};
+            texture->GetDesc(&desc);
+            width = desc.Width;
+            height = desc.Height;
         }
-    }
+    };
 
-    const auto fitRectangle = [this, sourceWidth, sourceHeight](
-        const mosaic::layout::NormalizedRect& bounds,
-        mosaic::layout::FitMode fitMode)
+    const auto fitRectangle = [this](const mosaic::layout::NormalizedRect& bounds,
+        mosaic::layout::FitMode fitMode, UINT sourceWidth, UINT sourceHeight)
     {
         auto fitted = bounds;
         if (fitMode != mosaic::layout::FitMode::Contain
-            || sourceWidth == 0 || sourceHeight == 0)
-        {
-            return fitted;
-        }
+            || sourceWidth == 0 || sourceHeight == 0) return fitted;
 
-        const float sourceAspect =
-            static_cast<float>(sourceWidth) / static_cast<float>(sourceHeight);
+        const float sourceAspect = static_cast<float>(sourceWidth)
+            / static_cast<float>(sourceHeight);
         const float panelPixelWidth = bounds.width * static_cast<float>(width_);
         const float panelPixelHeight = bounds.height * static_cast<float>(height_);
         const float panelAspect = panelPixelWidth / panelPixelHeight;
-
         if (sourceAspect > panelAspect)
         {
-            fitted.height = (panelPixelWidth / sourceAspect)
-                / static_cast<float>(height_);
+            fitted.height = (panelPixelWidth / sourceAspect) / static_cast<float>(height_);
             fitted.y += (bounds.height - fitted.height) * 0.5f;
         }
         else
         {
-            fitted.width = (panelPixelHeight * sourceAspect)
-                / static_cast<float>(width_);
+            fitted.width = (panelPixelHeight * sourceAspect) / static_cast<float>(width_);
             fitted.x += (bounds.width - fitted.width) * 0.5f;
         }
-
         return fitted;
     };
 
-    ID3D11ShaderResourceView* view = desktopTexture;
-    context_->PSSetShaderResources(0, 1, &view);
+    UINT desktopWidth = 0, desktopHeight = 0, remoteWidth = 0, remoteHeight = 0;
+    dimensions(desktopTexture, desktopWidth, desktopHeight);
+    dimensions(remoteTexture, remoteWidth, remoteHeight);
 
     if (singleSource)
     {
+        ID3D11ShaderResourceView* view = desktopTexture;
+        context_->PSSetShaderResources(0, 1, &view);
         const mosaic::layout::NormalizedRect canvas{0.0f, 0.0f, 1.0f, 1.0f};
-        if (desktopTexture != nullptr && sourceWidth != 0 && sourceHeight != 0)
+        if (desktopTexture && desktopWidth && desktopHeight)
         {
-            const auto fitted = fitRectangle(canvas, mosaic::layout::FitMode::Contain);
-            DrawRegion(fitted.x, fitted.y, fitted.width, fitted.height,
-                1.0f, 1.0f, 1.0f, true);
+            const auto fitted = fitRectangle(canvas, mosaic::layout::FitMode::Contain,
+                desktopWidth, desktopHeight);
+            DrawRegion(fitted.x, fitted.y, fitted.width, fitted.height, 1, 1, 1, true);
         }
-        else
-        {
-            DrawRegion(0.0f, 0.0f, 1.0f, 1.0f,
-                0.07f, 0.08f, 0.10f, false);
-        }
+        else DrawRegion(0, 0, 1, 1, 0.07f, 0.08f, 0.10f, false);
     }
     else
     {
         for (const auto& region : layout_.regions)
         {
-            const bool isHostDesktop =
-                region.sourceId == "host-desktop";
-
-            if (isHostDesktop && desktopTexture != nullptr
-                && sourceWidth != 0 && sourceHeight != 0)
+            ID3D11ShaderResourceView* selectedTexture = nullptr;
+            UINT sourceWidth = 0, sourceHeight = 0;
+            if (region.sourceId == "host-desktop")
             {
-                const auto fitted = fitRectangle(region.bounds, region.fitMode);
-                DrawRegion(fitted.x, fitted.y, fitted.width, fitted.height,
-                    1.0f, 1.0f, 1.0f, true);
-                continue;
-            }
-
-            // Remote source regions remain visibly distinct placeholders until
-            // the Agent/receiver path supplies actual decoded textures.
-            if (isHostDesktop)
-            {
-                DrawRegion(region.bounds.x, region.bounds.y,
-                    region.bounds.width, region.bounds.height,
-                    0.07f, 0.08f, 0.10f, false);
+                selectedTexture = desktopTexture;
+                sourceWidth = desktopWidth;
+                sourceHeight = desktopHeight;
             }
             else if (region.sourceId == "remote-laptop")
             {
-                DrawRegion(region.bounds.x, region.bounds.y,
-                    region.bounds.width, region.bounds.height,
-                    0.38f, 0.34f, 0.25f, false);
+                selectedTexture = remoteTexture;
+                sourceWidth = remoteWidth;
+                sourceHeight = remoteHeight;
+            }
+
+            context_->PSSetShaderResources(0, 1, &selectedTexture);
+            if (selectedTexture && sourceWidth && sourceHeight)
+            {
+                const auto fitted = fitRectangle(region.bounds, region.fitMode,
+                    sourceWidth, sourceHeight);
+                DrawRegion(fitted.x, fitted.y, fitted.width, fitted.height, 1, 1, 1, true);
+            }
+            else if (region.sourceId == "host-desktop")
+            {
+                DrawRegion(region.bounds.x, region.bounds.y, region.bounds.width,
+                    region.bounds.height, 0.07f, 0.08f, 0.10f, false);
+            }
+            else if (region.sourceId == "remote-laptop")
+            {
+                DrawRegion(region.bounds.x, region.bounds.y, region.bounds.width,
+                    region.bounds.height, 0.38f, 0.34f, 0.25f, false);
             }
             else
             {
-                DrawRegion(region.bounds.x, region.bounds.y,
-                    region.bounds.width, region.bounds.height,
-                    0.34f, 0.25f, 0.38f, false);
+                DrawRegion(region.bounds.x, region.bounds.y, region.bounds.width,
+                    region.bounds.height, 0.34f, 0.25f, 0.38f, false);
             }
         }
     }
 
-    // Do not leave the capture texture bound while the capture callback writes
-    // the next frame into that texture on the shared immediate context.
-    view = nullptr;
-    context_->PSSetShaderResources(0, 1, &view);
-
+    ID3D11ShaderResourceView* noView = nullptr;
+    context_->PSSetShaderResources(0, 1, &noView);
     swapChain_->Present(1, 0);
 }
 
