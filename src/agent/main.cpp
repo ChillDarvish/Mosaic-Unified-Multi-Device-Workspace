@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cwchar>
 #include <cstdint>
 #include <iostream>
 #include <string>
