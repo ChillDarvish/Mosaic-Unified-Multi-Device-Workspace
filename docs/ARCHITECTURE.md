@@ -12,10 +12,11 @@ The PC connected to the TV is the **Host**. The laptop is a **Remote Agent**. Co
 - TCP transport with IPv4/IPv6 connection support.
 - Host TCP listener and Agent Hello/Welcome handshake.
 - Ping/Pong heartbeat to detect broken connections.
+- Agent-side primary-display capture using Windows Graphics Capture and Direct3D 11.
 - Host-side validation of incoming VideoFrame metadata, payload presence, and monotonically increasing Agent packet sequence numbers.
 - Debug and Release CI builds with protocol, layout, and transport tests.
 
-The Agent executable still performs connectivity and heartbeat only: it does not capture, encode, or transmit video. The Host can now recognise and validate a future VideoFrame packet, but does not decode or render remote frames. The remote compositor regions remain placeholders.
+The Agent now captures its primary display locally, but does not yet encode or transmit video. The Host can recognise and validate a VideoFrame packet, but does not decode or render remote frames. The remote compositor regions remain placeholders.
 
 ## Components
 
@@ -28,10 +29,11 @@ The Agent executable still performs connectivity and heartbeat only: it does not
 - Does not yet decode or composite remote video.
 
 ### Mosaic Agent
-- Currently connects to a Host address and port.
-- Sends a versioned Hello packet and validates the Welcome response.
-- Exchanges heartbeat packets while connected.
-- Next: display/window selection, Windows Graphics Capture, hardware H.264 encoding, and frame transmission.
+- Creates a Direct3D 11 device and captures the primary display with Windows Graphics Capture.
+- Connects to a Host address and port, sends a versioned Hello packet, and validates the Welcome response.
+- Exchanges heartbeat packets while capture runs.
+- Reports local capture dimensions and approximate frame rate.
+- Next: hardware H.264 encoding and frame transmission; display/window selection follows.
 
 ### Shared protocol and transport
 - 28-byte big-endian packet header with magic, protocol version, message type, payload size, sequence, and monotonic timestamp.
@@ -51,6 +53,6 @@ The Agent executable still performs connectivity and heartbeat only: it does not
 The preferred path keeps frames GPU-resident where possible, avoiding unnecessary system-memory copies.
 
 ## First milestone scope
-Included now: one Host, one Agent connection, local Host capture, TCP handshake, heartbeat, and Host-side VideoFrame packet validation.
-Next: Agent capture/encode/stream, Host decode, and display of the remote source.
+Included now: one Host, one Agent connection, local Host capture, Agent primary-display capture, TCP handshake, heartbeat, and Host-side VideoFrame packet validation.
+Next: Agent encode/stream, Host decode, and display of the remote source.
 Excluded: remote input, audio, internet relay/NAT traversal, multiple Agents, automatic discovery, and saved profiles.
