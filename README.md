@@ -75,7 +75,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Wire protocol](docs/PROTOCOL.md), [Ro
 
 The first implementation is Windows-first and native C++20, built with CMake and MSVC. The Host currently uses Direct3D 11 and Windows Graphics Capture. Desktop Duplication remains a benchmark candidate if capture cadence or latency proves inadequate. Media Foundation and FFmpeg remain candidates for H.264 encoding/decoding.
 
-These are engineering decisions to validate, not claims that capture or streaming is already implemented. The transport and codec should be selected only after latency, quality, and stability tests on the actual desktop, laptop, and network.
+These are engineering decisions to validate, not claims that capture or streaming is already implemented. TCP is currently used only for control messages. The video transport and codec still require latency, quality, and stability tests on the actual desktop, laptop, and network.
 
 ## Build
 
@@ -100,7 +100,7 @@ Run the resulting executable from the corresponding configuration directory. To 
 .\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release, runs the protocol/layout unit tests, and uploads both Host and Agent executables. Download the latest successful `mosaic-binaries-Release` artifact from the Actions tab without installing a compiler. A successful CI run is a compilation/test check; rendering and capture behaviour still need to be verified on the actual Host PC and TV.
+The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release, runs the protocol/layout unit tests, and uploads both Host and Agent executables in `mosaic-binaries-Debug` and `mosaic-binaries-Release` artifacts. Download the latest successful Release artifact from the Actions tab without installing a compiler. A successful CI run is a compilation/test check; rendering and capture behaviour still need to be verified on the actual Host PC and TV.
 
 ## Repository layout
 
