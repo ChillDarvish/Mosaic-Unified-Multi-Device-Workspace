@@ -7,7 +7,7 @@
 - [ ] Confirm Windows versions on Host and Agent.
 - [ ] Confirm TV output resolution and refresh rate.
 - [ ] Confirm whether Host and Agent use Ethernet, Wi-Fi, or mixed links.
-- [ ] Add selection of the target display rather than assuming the primary display.
+- [x] Add selection of the target display, with the primary display as the default.
 
 **Exit condition:** a clean build runs on the Host and opens/closes a borderless window on the TV without disturbing the PC's normal desktop session.
 
@@ -28,10 +28,10 @@
 - [x] Add a Windows Graphics Capture probe for the selected Host display.
 - [x] Start capture using the Host Direct3D 11 device and count acquired frames.
 - [x] Request exclusion of the Mosaic output window with `WDA_EXCLUDEFROMCAPTURE`.
-- [ ] Verify frame acquisition, dimensions, and self-exclusion on the actual Host PC.
+- [x] Confirm live capture and source/output dimensions on the Host PC.\n- [ ] Verify self-exclusion across app focus and display changes.
 - [x] Pass captured GPU textures into the compositor.
 - [x] Add a one-frame waitable presentation queue to reduce render backlog.
-- [ ] Verify stable frame pacing and self-exclusion on the actual Host PC.
+- [ ] Verify stable frame pacing on the actual Host PC under continuously changing content.
 
 **Exit condition:** the Host desktop appears as a live source without capturing the Mosaic output window.
 
