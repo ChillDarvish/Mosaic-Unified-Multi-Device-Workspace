@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <d3d11.h>
+#include <wrl/client.h>
 
 #include <cstdint>
 #include <memory>
@@ -17,12 +18,13 @@ public:
     WindowsGraphicsCapture& operator=(const WindowsGraphicsCapture&) = delete;
 
     bool Start(HWND excludedWindow, HMONITOR targetMonitor,
-        ID3D11Device* d3dDevice, std::wstring& error);
+        ID3D11Device* d3dDevice, ID3D11DeviceContext* context, std::wstring& error);
     void Stop() noexcept;
 
     [[nodiscard]] std::uint64_t FramesReceived() const noexcept;
     [[nodiscard]] UINT FrameWidth() const noexcept;
     [[nodiscard]] UINT FrameHeight() const noexcept;
+    void GetLatestFrame(ID3D11ShaderResourceView** view) const noexcept;
 
 private:
     struct Impl;
