@@ -16,7 +16,7 @@
 - [x] Create a Direct3D 11 device and swap chain.
 - [x] Render three coloured test regions in an asymmetric layout.
 - [x] Add initial resize handling.
-- [ ] Add a reusable layout data model and aspect-ratio handling.
+- [x] Preserve source aspect ratio when fitting a captured frame into a layout region.\n- [ ] Replace the prototype's hard-coded regions with a reusable layout data model.
 - [ ] Verify resizing and display changes on the actual TV.
 
 **Exit condition:** multiple synthetic sources render in an asymmetric layout at the TV's output resolution.
@@ -27,7 +27,7 @@
 - [x] Start capture using the Host Direct3D 11 device and count acquired frames.
 - [x] Request exclusion of the Mosaic output window with `WDA_EXCLUDEFROMCAPTURE`.
 - [ ] Verify frame acquisition, dimensions, and self-exclusion on the actual Host PC.
-- [ ] Pass captured GPU textures into the compositor and measure frame pacing.
+- [x] Pass captured GPU textures into the compositor.\n- [x] Add a one-frame waitable presentation queue to reduce render backlog.\n- [ ] Verify stable frame pacing and self-exclusion on the actual Host PC.
 
 **Exit condition:** the Host desktop appears as a live source without capturing the Mosaic output window.
 
