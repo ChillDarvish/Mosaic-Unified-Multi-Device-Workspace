@@ -88,7 +88,6 @@ namespace mosaic::protocol
             || payload.sourceHeight > kMaximumVideoDimension
             || payload.maximumFramesPerSecond == 0
             || payload.maximumFramesPerSecond > kMaximumFramesPerSecond
-            || payload.supportedCodecs == 0
             || (payload.supportedCodecs & ~kKnownCodecMask) != 0)
         {
             return false;
@@ -128,7 +127,6 @@ namespace mosaic::protocol
             || decoded.sourceHeight > kMaximumVideoDimension
             || decoded.maximumFramesPerSecond == 0
             || decoded.maximumFramesPerSecond > kMaximumFramesPerSecond
-            || decoded.supportedCodecs == 0
             || (decoded.supportedCodecs & ~kKnownCodecMask) != 0)
         {
             return false;
@@ -142,14 +140,20 @@ namespace mosaic::protocol
         const WelcomePayload& payload, EncodedWelcomePayload& encoded) noexcept
     {
         const auto codec = static_cast<std::uint16_t>(payload.codec);
+        const bool noCodecSelected = payload.codec == VideoCodec::None;
         if (payload.streamId == 0
-            || (codec != static_cast<std::uint16_t>(VideoCodec::H264)
+            || (codec != static_cast<std::uint16_t>(VideoCodec::None)
+                && codec != static_cast<std::uint16_t>(VideoCodec::H264)
                 && codec != static_cast<std::uint16_t>(VideoCodec::Hevc))
-            || payload.width == 0 || payload.height == 0
-            || payload.width > kMaximumVideoDimension
-            || payload.height > kMaximumVideoDimension
-            || payload.framesPerSecond == 0
-            || payload.framesPerSecond > kMaximumFramesPerSecond)
+            || (noCodecSelected
+                && (payload.width != 0 || payload.height != 0
+                    || payload.framesPerSecond != 0))
+            || (!noCodecSelected
+                && (payload.width == 0 || payload.height == 0
+                    || payload.width > kMaximumVideoDimension
+                    || payload.height > kMaximumVideoDimension
+                    || payload.framesPerSecond == 0
+                    || payload.framesPerSecond > kMaximumFramesPerSecond)))
         {
             return false;
         }
@@ -176,14 +180,20 @@ namespace mosaic::protocol
         decoded.framesPerSecond = ReadU16(encoded, 18);
 
         const auto codec = static_cast<std::uint16_t>(decoded.codec);
+        const bool noCodecSelected = decoded.codec == VideoCodec::None;
         if (decoded.streamId == 0
-            || (codec != static_cast<std::uint16_t>(VideoCodec::H264)
+            || (codec != static_cast<std::uint16_t>(VideoCodec::None)
+                && codec != static_cast<std::uint16_t>(VideoCodec::H264)
                 && codec != static_cast<std::uint16_t>(VideoCodec::Hevc))
-            || decoded.width == 0 || decoded.height == 0
-            || decoded.width > kMaximumVideoDimension
-            || decoded.height > kMaximumVideoDimension
-            || decoded.framesPerSecond == 0
-            || decoded.framesPerSecond > kMaximumFramesPerSecond)
+            || (noCodecSelected
+                && (decoded.width != 0 || decoded.height != 0
+                    || decoded.framesPerSecond != 0))
+            || (!noCodecSelected
+                && (decoded.width == 0 || decoded.height == 0
+                    || decoded.width > kMaximumVideoDimension
+                    || decoded.height > kMaximumVideoDimension
+                    || decoded.framesPerSecond == 0
+                    || decoded.framesPerSecond > kMaximumFramesPerSecond)))
         {
             return false;
         }
