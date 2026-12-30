@@ -450,3 +450,15 @@ void WindowsGraphicsCapture::GetLatestFrame(ID3D11ShaderResourceView** view) con
         *view = impl_->latestView.Get();
     }
 }
+
+void WindowsGraphicsCapture::GetLatestTexture(ID3D11Texture2D** texture) const noexcept
+{
+    if (texture == nullptr) return;
+    *texture = nullptr;
+    std::lock_guard<std::mutex> lock(impl_->textureMutex);
+    if (impl_->latestTexture)
+    {
+        impl_->latestTexture->AddRef();
+        *texture = impl_->latestTexture.Get();
+    }
+}
