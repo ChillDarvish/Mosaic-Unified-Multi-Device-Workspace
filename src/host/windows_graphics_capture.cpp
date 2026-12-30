@@ -8,18 +8,19 @@
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 #include <winrt/base.h>
 
+#include <wrl/client.h>
+
 #include <atomic>
 
-using namespace winrt;
-using namespace Windows::Graphics::Capture;
-using namespace Windows::Graphics::DirectX;
-using namespace Windows::Graphics::DirectX::Direct3D11;
+namespace wgc = winrt::Windows::Graphics::Capture;
+namespace dx = winrt::Windows::Graphics::DirectX;
+namespace d3d = winrt::Windows::Graphics::DirectX::Direct3D11;
 
 struct WindowsGraphicsCapture::Impl
 {
-    Direct3D11CaptureFramePool framePool{ nullptr };
-    GraphicsCaptureSession session{ nullptr };
-    event_token frameArrivedToken{};
+    wgc::Direct3D11CaptureFramePool framePool{ nullptr };
+    wgc::GraphicsCaptureSession session{ nullptr };
+    winrt::event_token frameArrivedToken{};
     std::atomic<std::uint64_t> framesReceived{ 0 };
     std::atomic<UINT> frameWidth{ 0 };
     std::atomic<UINT> frameHeight{ 0 };
@@ -52,10 +53,10 @@ bool WindowsGraphicsCapture::Start(
 
     try
     {
-        init_apartment(apartment_type::multi_threaded);
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
         impl_->apartmentInitialised = true;
 
-        if (!GraphicsCaptureSession::IsSupported())
+        if (!wgc::GraphicsCaptureSession::IsSupported())
         {
             error = L"Windows Graphics Capture is not supported by this Windows installation.";
             Stop();
@@ -71,7 +72,7 @@ bool WindowsGraphicsCapture::Start(
             return false;
         }
 
-        ComPtr<IDXGIDevice> dxgiDevice;
+        Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
         const HRESULT queryResult = d3dDevice->QueryInterface(IID_PPV_ARGS(
             dxgiDevice.GetAddressOf()));
         if (FAILED(queryResult))
@@ -81,7 +82,7 @@ bool WindowsGraphicsCapture::Start(
             return false;
         }
 
-        com_ptr<::IInspectable> inspectableDevice;
+        winrt::com_ptr<::IInspectable> inspectableDevice;
         const HRESULT wrapResult = CreateDirect3D11DeviceFromDXGIDevice(
             dxgiDevice.Get(), inspectableDevice.put());
         if (FAILED(wrapResult))
@@ -91,16 +92,16 @@ bool WindowsGraphicsCapture::Start(
             return false;
         }
 
-        const auto winrtDevice = inspectableDevice.as<IDirect3DDevice>();
+        const auto winrtDevice = inspectableDevice.as<d3d::IDirect3DDevice>();
 
-        const auto interop = get_activation_factory<
-            GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
+        const auto interop = winrt::get_activation_factory<
+            wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
 
-        GraphicsCaptureItem item{ nullptr };
+        wgc::GraphicsCaptureItem item{ nullptr };
         const HRESULT itemResult = interop->CreateForMonitor(
             targetMonitor,
-            guid_of<GraphicsCaptureItem>(),
-            put_abi(item));
+            winrt::guid_of<wgc::GraphicsCaptureItem>(),
+            winrt::put_abi(item));
         if (FAILED(itemResult))
         {
             error = L"Could not create a capture item for the selected display.";
@@ -116,14 +117,15 @@ bool WindowsGraphicsCapture::Start(
             return false;
         }
 
-        impl_->framePool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+        impl_->framePool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(
             winrtDevice,
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
+            dx::DirectXPixelFormat::B8G8R8A8UIntNormalized,
             2,
             itemSize);
 
         impl_->frameArrivedToken = impl_->framePool.FrameArrived(
-            [this](const Direct3D11CaptureFramePool& sender, const IInspectable&)
+            [this](const wgc::Direct3D11CaptureFramePool& sender,
+                const winrt::Windows::Foundation::IInspectable&)
             {
                 try
                 {
@@ -136,7 +138,7 @@ bool WindowsGraphicsCapture::Start(
                         impl_->framesReceived.fetch_add(1);
                     }
                 }
-                catch (const hresult_error& exception)
+                catch (const winrt::hresult_error& exception)
                 {
                     OutputDebugStringW(exception.message().c_str());
                     OutputDebugStringW(L"\n");
@@ -148,7 +150,7 @@ bool WindowsGraphicsCapture::Start(
         impl_->session.StartCapture();
         return true;
     }
-    catch (const hresult_error& exception)
+    catch (const winrt::hresult_error& exception)
     {
         error = L"Windows Graphics Capture failed to start. HRESULT: "
             + std::to_wstring(static_cast<unsigned long>(exception.code()));
@@ -166,13 +168,10 @@ void WindowsGraphicsCapture::Stop() noexcept
 
     try
     {
-        if (impl_->framePool)
+        if (impl_->framePool && impl_->frameArrivedToken.value != 0)
         {
-            if (impl_->frameArrivedToken.value != 0)
-            {
-                impl_->framePool.FrameArrived(impl_->frameArrivedToken);
-                impl_->frameArrivedToken = {};
-            }
+            impl_->framePool.FrameArrived(impl_->frameArrivedToken);
+            impl_->frameArrivedToken = {};
         }
 
         if (impl_->session)
@@ -198,7 +197,7 @@ void WindowsGraphicsCapture::Stop() noexcept
 
     if (impl_->apartmentInitialised)
     {
-        uninit_apartment();
+        winrt::uninit_apartment();
         impl_->apartmentInitialised = false;
     }
 }
