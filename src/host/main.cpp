@@ -3,6 +3,7 @@
 #include "network_server.h"
 
 #include <windows.h>
+#include <windowsx.h>
 #include <wincodec.h>
 #include <wrl/client.h>
 
@@ -30,6 +31,8 @@ namespace
         D3D11Renderer renderer;
         WindowsGraphicsCapture capture;
         bool rendererReady = false;
+        HostNetworkServer* networkServer = nullptr;
+        bool remoteControl = false;
     };
 
     BOOL CALLBACK CollectMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM userData)
@@ -132,11 +135,104 @@ namespace
             break;
 
         case WM_KEYDOWN:
+            if (wParam == VK_F8 && state != nullptr)
+            {
+                state->remoteControl = !state->remoteControl;
+                SetWindowTextW(window, state->remoteControl
+                    ? L"Mosaic | REMOTE CONTROL ACTIVE (F8 to release; Ctrl+Alt+M to minimise)"
+                    : L"Mosaic | Local Host control");
+                return 0;
+            }
+            if (state != nullptr && state->remoteControl && state->networkServer != nullptr
+                && wParam != VK_ESCAPE && wParam != VK_F8
+                && !((GetAsyncKeyState(VK_CONTROL) & 0x8000)
+                    && (GetAsyncKeyState(VK_MENU) & 0x8000) && wParam == 'M'))
+            {
+                mosaic::protocol::InputEvent event{};
+                event.kind = mosaic::protocol::InputKind::Key;
+                event.action = mosaic::protocol::InputAction::Down;
+                event.code = static_cast<std::uint16_t>(wParam);
+                state->networkServer->QueueInputEvent(event);
+                return 0;
+            }
             if (wParam == VK_ESCAPE)
             {
                 DestroyWindow(window);
                 return 0;
             }
+            if (state != nullptr && state->remoteControl && state->networkServer != nullptr
+                && wParam != VK_F8 && wParam != VK_ESCAPE)
+            {
+                mosaic::protocol::InputEvent event{};
+                event.kind = mosaic::protocol::InputKind::Key;
+                event.action = mosaic::protocol::InputAction::Up;
+                event.code = static_cast<std::uint16_t>(wParam);
+                state->networkServer->QueueInputEvent(event);
+                return 0;
+            }
+            break;
+
+        case WM_MOUSEMOVE:
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONUP:
+        case WM_RBUTTONDOWN:
+        case WM_RBUTTONUP:
+        case WM_MBUTTONDOWN:
+        case WM_MBUTTONUP:
+        case WM_MOUSEWHEEL:
+            if (state != nullptr && state->remoteControl && state->networkServer != nullptr)
+            {
+                RECT client{};
+                GetClientRect(window, &client);
+                const float width = static_cast<float>(client.right - client.left);
+                const float height = static_cast<float>(client.bottom - client.top);
+                const float left = width * 0.36f, top = height * 0.04f;
+                const float regionWidth = width * 0.62f, regionHeight = height * 0.62f;
+                const int px = message == WM_MOUSEWHEEL ? GET_X_LPARAM(lParam) : GET_X_LPARAM(lParam);
+                const int py = message == WM_MOUSEWHEEL ? GET_Y_LPARAM(lParam) : GET_Y_LPARAM(lParam);
+                POINT point{px, py};
+                if (message == WM_MOUSEWHEEL) ScreenToClient(window, &point);
+                const bool inside = point.x >= left && point.x < left + regionWidth
+                    && point.y >= top && point.y < top + regionHeight;
+                if (message == WM_MOUSEMOVE)
+                {
+                    if (inside)
+                    {
+                        mosaic::protocol::InputEvent event{};
+                        event.kind = mosaic::protocol::InputKind::MouseMove;
+                        event.x = static_cast<std::uint16_t>(std::clamp((point.x - left) / regionWidth, 0.0f, 1.0f) * 65535.0f);
+                        event.y = static_cast<std::uint16_t>(std::clamp((point.y - top) / regionHeight, 0.0f, 1.0f) * 65535.0f);
+                        state->networkServer->QueueInputEvent(event);
+                    }
+                    return 0;
+                }
+                if (message == WM_MOUSEWHEEL || inside)
+                {
+                    mosaic::protocol::InputEvent event{};
+                    if (message == WM_MOUSEWHEEL)
+                    {
+                        event.kind = mosaic::protocol::InputKind::MouseWheel;
+                        event.value = GET_WHEEL_DELTA_WPARAM(wParam);
+                    }
+                    else
+                    {
+                        event.kind = mosaic::protocol::InputKind::MouseButton;
+                        event.action = (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN)
+                            ? mosaic::protocol::InputAction::Down : mosaic::protocol::InputAction::Up;
+                        event.code = (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) ? 1
+                            : (message == WM_RBUTTONDOWN || message == WM_RBUTTONUP) ? 2 : 3;
+                        event.x = static_cast<std::uint16_t>(std::clamp((point.x - left) / regionWidth, 0.0f, 1.0f) * 65535.0f);
+                        event.y = static_cast<std::uint16_t>(std::clamp((point.y - top) / regionHeight, 0.0f, 1.0f) * 65535.0f);
+                    }
+                    state->networkServer->QueueInputEvent(event);
+                    return 0;
+                }
+                state->remoteControl = false;
+            }
+            break;
+
+        case WM_KILLFOCUS:
+            if (state != nullptr) state->remoteControl = false;
             break;
 
         case WM_DESTROY:
@@ -434,6 +530,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
     }
 
     HostNetworkServer networkServer;
+    state.networkServer = &networkServer;
     std::string networkError;
     if (!networkServer.Start(47832, networkError))
         MessageBoxA(window, networkError.c_str(), "Mosaic network listener unavailable", MB_OK | MB_ICONWARNING);
