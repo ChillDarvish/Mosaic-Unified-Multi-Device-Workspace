@@ -14,7 +14,8 @@ class D3D11Renderer final
 public:
     bool Initialise(HWND window, std::wstring& error);
     bool Resize(UINT width, UINT height);
-    void Render(ID3D11ShaderResourceView* desktopTexture = nullptr, bool singleSource = false);
+    void Render(ID3D11ShaderResourceView* desktopTexture = nullptr, bool singleSource = false,
+        ID3D11ShaderResourceView* remoteTexture = nullptr);
     [[nodiscard]] bool WaitForFrame() const noexcept;
     [[nodiscard]] bool SetLayout(const mosaic::layout::Layout& layout);
 
