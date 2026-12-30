@@ -64,6 +64,18 @@ std::uint16_t HostNetworkServer::Port() const noexcept
     return port_;
 }
 
+bool HostNetworkServer::GetLatestVideoFrame(std::vector<std::byte>& encodedFrame,
+    mosaic::protocol::VideoFrameDescriptor& descriptor, std::uint64_t& generation) const
+{
+    std::lock_guard<std::mutex> lock(frameMutex_);
+    if (frameGeneration_ == generation || latestEncodedFrame_.empty())
+        return false;
+    encodedFrame = latestEncodedFrame_;
+    descriptor = latestDescriptor_;
+    generation = frameGeneration_;
+    return true;
+}
+
 void HostNetworkServer::Run()
 {
     while (!stopping_.load())
@@ -158,6 +170,18 @@ void HostNetworkServer::Run()
                 {
                     error = "Rejected an invalid or empty VideoFrame payload.";
                     break;
+                }
+
+                if (descriptor.codec != mosaic::protocol::VideoCodec::Mjpeg)
+                {
+                    error = "This Host build currently accepts MJPEG frames only.";
+                    break;
+                }
+                {
+                    std::lock_guard<std::mutex> lock(frameMutex_);
+                    latestEncodedFrame_.assign(encodedFrame.begin(), encodedFrame.end());
+                    latestDescriptor_ = descriptor;
+                    ++frameGeneration_;
                 }
 
                 ++videoFramesReceived;
