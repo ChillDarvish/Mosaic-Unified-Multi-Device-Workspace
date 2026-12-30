@@ -28,7 +28,7 @@ jobs:
       - name: Build
         run: cmake --build build --config ${{ matrix.configuration }} --parallel
 
-      - name: Run protocol tests
+      - name: Run unit tests
         run: ctest --test-dir build -C ${{ matrix.configuration }} --output-on-failure
 
       - name: Upload Host executable
