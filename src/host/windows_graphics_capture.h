@@ -18,7 +18,8 @@ public:
     WindowsGraphicsCapture& operator=(const WindowsGraphicsCapture&) = delete;
 
     bool Start(HWND excludedWindow, HMONITOR targetMonitor,
-        ID3D11Device* d3dDevice, ID3D11DeviceContext* context, std::wstring& error);
+        ID3D11Device* d3dDevice, ID3D11DeviceContext* context, std::wstring& error,
+        bool captureCursor = false);
     void Stop() noexcept;
 
     [[nodiscard]] std::uint64_t FramesReceived() const noexcept;
