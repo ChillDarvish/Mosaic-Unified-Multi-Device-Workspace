@@ -78,9 +78,9 @@ bool WindowsGraphicsCapture::Start(
 {
     Stop();
 
-    if (excludedWindow == nullptr || targetMonitor == nullptr || d3dDevice == nullptr || context == nullptr)
+    if (targetMonitor == nullptr || d3dDevice == nullptr || context == nullptr)
     {
-        error = L"Desktop capture received an invalid window, monitor, or Direct3D device.";
+        error = L"Desktop capture received an invalid monitor or Direct3D device.";
         return false;
     }
 
@@ -104,8 +104,10 @@ bool WindowsGraphicsCapture::Start(
             return false;
         }
 
-        // Keep Mosaic's own output window out of the captured desktop image.
-        if (!SetWindowDisplayAffinity(excludedWindow, WDA_EXCLUDEFROMCAPTURE))
+        // The Host excludes its own output window to prevent recursive capture.
+        // A headless Agent has no Mosaic output window, so exclusion is optional.
+        if (excludedWindow != nullptr
+            && !SetWindowDisplayAffinity(excludedWindow, WDA_EXCLUDEFROMCAPTURE))
         {
             error = L"Windows could not exclude the Mosaic window from capture. "
                 L"Windows 10 version 2004 or later is required for this capture mode.";
