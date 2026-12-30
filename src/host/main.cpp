@@ -113,6 +113,24 @@ namespace
         case WM_ERASEBKGND:
             return 1;
 
+        case WM_HOTKEY:
+            if (wParam == 1)
+            {
+                // Ctrl+Alt+M is a system-wide escape hatch: minimise Mosaic
+                // to expose the real Host desktop, then press it again to return.
+                if (IsIconic(window))
+                {
+                    ShowWindow(window, SW_RESTORE);
+                    SetForegroundWindow(window);
+                }
+                else
+                {
+                    ShowWindow(window, SW_MINIMIZE);
+                }
+                return 0;
+            }
+            break;
+
         case WM_KEYDOWN:
             if (wParam == VK_ESCAPE)
             {
@@ -138,6 +156,8 @@ namespace
             L"--fullscreen          Cover the selected display (default)\n"
             L"--windowed            Open a resizable preview window\n"
             L"--single-source       Fill the output with the captured desktop (quality test)\n"
+            L"\nRuntime: Ctrl+Alt+M minimises/restores Mosaic to access the Host desktop.\n"
+            L"Escape exits Mosaic.\n"
             L"--help                Show this message",
             L"Mosaic Host", MB_OK | MB_ICONINFORMATION);
     }
@@ -385,6 +405,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         return 1;
     }
 
+    // Keep a global shortcut available even while Mosaic is full-screen or
+    // minimised, so the Host desktop is never trapped behind the compositor.
+    if (!RegisterHotKey(window, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'M'))
+        MessageBoxW(window, L"Could not register Ctrl+Alt+M. Escape still exits Mosaic.",
+            L"Mosaic keyboard shortcut", MB_OK | MB_ICONWARNING);
+
     ShowWindow(window, showCommand);
     UpdateWindow(window);
 
@@ -448,6 +474,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         {
             if (message.message == WM_QUIT)
             {
+                UnregisterHotKey(window, 1);
                 networkServer.Stop();
                 remoteFrame.Reset();
                 wicFactory.Reset();
