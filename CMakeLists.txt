@@ -82,6 +82,13 @@ if(BUILD_TESTING)
     target_compile_features(mosaic-layout-tests PRIVATE cxx_std_20)
     target_link_libraries(mosaic-layout-tests PRIVATE mosaic-shared)
     add_test(NAME mosaic-layout-tests COMMAND mosaic-layout-tests)
+
+    add_executable(mosaic-tcp-tests
+        tests/tcp_channel_tests.cpp
+    )
+    target_compile_features(mosaic-tcp-tests PRIVATE cxx_std_20)
+    target_link_libraries(mosaic-tcp-tests PRIVATE mosaic-shared)
+    add_test(NAME mosaic-tcp-tests COMMAND mosaic-tcp-tests)
 endif()
 
 if(MSVC)
@@ -95,7 +102,7 @@ if(MSVC)
     endforeach()
 
     if(BUILD_TESTING)
-        foreach(target mosaic-protocol-tests mosaic-layout-tests)
+        foreach(target mosaic-protocol-tests mosaic-layout-tests mosaic-tcp-tests)
             target_compile_options(${target} PRIVATE
                 /W4
                 /permissive-
