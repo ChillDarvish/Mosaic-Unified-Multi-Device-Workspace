@@ -4,7 +4,7 @@
 
 Mosaic combines screens from independent computers into one configurable workspace on a single display. The first target is a Windows desktop connected to a TV, with a second Windows laptop sending its screen over the local network.
 
-> **Project status:** early native prototype. The Host captures its selected display with Windows Graphics Capture and composites it with placeholder regions using Direct3D 11. A versioned Host/Agent wire header is defined and tested; Agent capture, encoding, transport, and decoding are not implemented yet.
+> **Project status:** early native prototype. The Host captures its selected display with Windows Graphics Capture and composites it with placeholder regions using Direct3D 11. An opt-in TCP control channel supports Agent Hello/Welcome and Ping/Pong. Agent desktop capture, video encoding, video transfer, and Host decoding are not implemented yet.
 
 ## First usable milestone
 
@@ -19,7 +19,7 @@ The first usable version is view-only. Remote keyboard/mouse control, audio rout
 
 ## Current prototype
 
-The Host creates a Win32 window and Direct3D 11 device, captures the selected display through Windows Graphics Capture, and renders the captured desktop in the large region of an asymmetric layout. The other two regions are placeholders. The flip-model swap chain uses a one-frame presentation queue. Regions are now defined by a validated, normalised layout model rather than renderer-owned coordinates. No remote stream is received yet.
+The Host creates a Win32 window and Direct3D 11 device, captures the selected display through Windows Graphics Capture, and renders the captured desktop in the large region of an asymmetric layout. The other two regions are placeholders. The flip-model swap chain uses a one-frame presentation queue. Regions are defined by a validated, normalised layout model. The Host can optionally listen for the Agent's TCP handshake; it does not receive or display remote video yet.
 
 Launch full-screen on the primary display by default:
 
@@ -41,11 +41,31 @@ The display list uses zero-based indices. Select a display for the full-screen c
 
 Replace 1 with the index shown for your TV. If `--display` is omitted, Mosaic uses the primary display. Add `--windowed` to open a resizable preview instead. Press **Escape** to exit.
 
+## Agent connection smoke test
+
+The current Agent tests the TCP control channel only; it does not capture or send video.
+
+On the Host PC, enable the listener explicitly:
+
+~~~powershell
+.\build\Release\mosaic-host.exe --display 1 --listen --port 47890
+~~~
+
+On the laptop, connect to the Host PC's private LAN address:
+
+~~~powershell
+.\build\Release\mosaic-agent.exe --host 192.168.10.10 --port 47890
+~~~
+
+Replace the example IP with the Host PC's actual private IPv4 address. The Agent should report a successful Hello/Welcome exchange and Ping/Pong round trip. It will also state that no video codec was negotiated because capture and encoding are not implemented.
+
+**Security warning:** the listener is disabled by default, but when enabled it binds to all IPv4 interfaces and has no authentication or encryption. Use it only on a trusted private LAN, allow it through Windows Firewall only on private networks, do not configure port forwarding, and close Mosaic when finished.
+
 ## Initial architecture
 
 - **Mosaic Host:** runs on the PC connected to the TV; owns the full-screen output, layout, decoding, and composition.
-- **Mosaic Agent:** runs on each remote computer; captures its selected display/window and sends a compressed stream to the Host.
-- **Shared protocol:** defines versioned packet framing and message identifiers; payload schemas and pairing are still to come.
+- **Mosaic Agent:** currently performs a TCP control-channel smoke test; remote capture and video encoding remain to be implemented.
+- **Shared protocol:** defines versioned framing and Hello/Welcome/VideoFrame payload schemas.
 - **Shared layout:** defines normalised region geometry and fit modes independently of the renderer.
 - **Renderer:** composes local and remote source textures into configurable rectangles.
 
@@ -80,18 +100,18 @@ Run the resulting executable from the corresponding configuration directory. To 
 .\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release and uploads each Host executable as a downloadable artifact. You can download the latest successful run's `mosaic-host-Release` artifact from the Actions tab without installing a compiler. CI builds Debug and Release and runs the protocol unit tests. A successful CI run is a compilation/test check; rendering and capture behaviour still need to be verified on the actual Host PC and TV.
+The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release, runs the protocol/layout unit tests, and uploads both Host and Agent executables. Download the latest successful `mosaic-binaries-Release` artifact from the Actions tab without installing a compiler. A successful CI run is a compilation/test check; rendering and capture behaviour still need to be verified on the actual Host PC and TV.
 
 ## Repository layout
 
 ~~~text
 src/
   host/       Win32 Host window and Direct3D renderer
-  agent/      Remote screen-capture sender (planned)
-  shared/     Versioned Host/Agent wire protocol
+  agent/      TCP Agent handshake executable; capture/encoding planned
+  shared/     Protocol, layout model, and TCP transport
 docs/
   decisions/  Architecture decision records
-tests/        Protocol unit tests
+tests/        Protocol and layout unit tests
 .github/
   workflows/ Windows build validation
 ~~~
