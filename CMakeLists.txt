@@ -71,6 +71,8 @@ target_link_libraries(mosaic-host PRIVATE
     dxgi
     d3dcompiler
     windowsapp
+    windowscodecs
+    ole32
 )
 
 if(BUILD_TESTING)
