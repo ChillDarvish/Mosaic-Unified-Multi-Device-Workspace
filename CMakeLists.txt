@@ -6,6 +6,17 @@ if(NOT WIN32)
     message(FATAL_ERROR "Mosaic's initial Host prototype currently targets Windows only.")
 endif()
 
+include(CTest)
+
+add_library(mosaic-shared STATIC
+    src/shared/protocol.cpp
+)
+
+target_compile_features(mosaic-shared PUBLIC cxx_std_20)
+target_include_directories(mosaic-shared PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shared
+)
+
 add_executable(mosaic-host WIN32
     src/host/main.cpp
     src/host/d3d11_renderer.cpp
@@ -24,17 +35,38 @@ target_compile_definitions(mosaic-host PRIVATE
 )
 
 target_link_libraries(mosaic-host PRIVATE
+    mosaic-shared
     d3d11
     dxgi
     d3dcompiler
     windowsapp
 )
 
-if(MSVC)
-    target_compile_options(mosaic-host PRIVATE
-        /W4
-        /permissive-
-        /EHsc
-        /Zc:preprocessor
+if(BUILD_TESTING)
+    add_executable(mosaic-protocol-tests
+        tests/protocol_tests.cpp
     )
+    target_compile_features(mosaic-protocol-tests PRIVATE cxx_std_20)
+    target_link_libraries(mosaic-protocol-tests PRIVATE mosaic-shared)
+    add_test(NAME mosaic-protocol-tests COMMAND mosaic-protocol-tests)
+endif()
+
+if(MSVC)
+    foreach(target mosaic-host mosaic-shared)
+        target_compile_options(${target} PRIVATE
+            /W4
+            /permissive-
+            /EHsc
+            /Zc:preprocessor
+        )
+    endforeach()
+
+    if(BUILD_TESTING)
+        target_compile_options(mosaic-protocol-tests PRIVATE
+            /W4
+            /permissive-
+            /EHsc
+            /Zc:preprocessor
+        )
+    endif()
 endif()
