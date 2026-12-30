@@ -301,7 +301,7 @@ bool D3D11Renderer::Resize(UINT width, UINT height)
         width,
         height,
         DXGI_FORMAT_UNKNOWN,
-        0);
+        DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT);
 
     if (FAILED(resizeResult))
     {
