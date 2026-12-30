@@ -33,10 +33,23 @@ target_compile_features(mosaic-host PRIVATE cxx_std_20)
 
 add_executable(mosaic-agent
     src/agent/main.cpp
+    src/host/windows_graphics_capture.cpp
 )
 target_compile_features(mosaic-agent PRIVATE cxx_std_20)
-target_compile_definitions(mosaic-agent PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(mosaic-agent PRIVATE mosaic-shared)
+target_compile_definitions(mosaic-agent PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    WINVER=0x0A00
+    _WIN32_WINNT=0x0A00
+)
+target_link_libraries(mosaic-agent PRIVATE
+    mosaic-shared
+    d3d11
+    dxgi
+    windowsapp
+)
 
 target_compile_definitions(mosaic-host PRIVATE
     UNICODE
