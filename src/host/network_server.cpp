@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <iostream>
+#include <span>
 #include <vector>
 
 namespace
@@ -107,7 +108,9 @@ void HostNetworkServer::Run()
         }
 
         connected_.store(true);
-        std::cout << "Mosaic Agent connected.\n";
+        std::uint64_t lastSequence = header.sequence;
+        std::uint64_t videoFramesReceived = 0;
+        std::cout << "Mosaic Agent connected. Waiting for video frames.\n";
         while (!stopping_.load() && incoming.IsOpen())
         {
             if (!incoming.WaitReadable(100))
@@ -118,20 +121,76 @@ void HostNetworkServer::Run()
             if (!incoming.ReceivePacket(received, body, error))
                 break;
 
-            if (received.type == mosaic::protocol::MessageType::Goodbye)
-                break;
-            if (received.type == mosaic::protocol::MessageType::Ping)
+            // Sequence numbers are strictly increasing within one Agent session.
+            if (received.sequence <= lastSequence)
             {
+                error = "Agent packet sequence number did not increase.";
+                break;
+            }
+            lastSequence = received.sequence;
+
+            switch (received.type)
+            {
+            case mosaic::protocol::MessageType::Goodbye:
+                if (!body.empty()) error = "Goodbye packet unexpectedly contains a payload.";
+                break;
+
+            case mosaic::protocol::MessageType::Ping:
+            {
+                if (!body.empty())
+                {
+                    error = "Ping packet unexpectedly contains a payload.";
+                    break;
+                }
                 mosaic::protocol::PacketHeader pong{
                     mosaic::protocol::MessageType::Pong, 0, received.sequence, 0
                 };
                 if (!incoming.SendPacket(pong, {}, error))
-                    break;
+                    error = "Could not send heartbeat response: " + error;
+                break;
             }
+
+            case mosaic::protocol::MessageType::VideoFrame:
+            {
+                mosaic::protocol::VideoFrameDescriptor descriptor{};
+                if (body.size() <= mosaic::protocol::kVideoFramePrefixSize
+                    || !mosaic::protocol::DecodeVideoFramePrefix(
+                        std::span<const std::byte>(body.data(),
+                            mosaic::protocol::kVideoFramePrefixSize), descriptor))
+                {
+                    error = "Rejected an invalid or empty VideoFrame payload.";
+                    break;
+                }
+
+                ++videoFramesReceived;
+                if (videoFramesReceived == 1 || videoFramesReceived % 120 == 0)
+                {
+                    const char* codec = descriptor.codec == mosaic::protocol::VideoCodec::H264
+                        ? "H.264" : "MJPEG";
+                    std::cout << "Agent video ingress: " << videoFramesReceived
+                              << " frames; " << codec << ' '
+                              << descriptor.width << 'x' << descriptor.height
+                              << "; latest packet " << body.size() << " bytes.\n";
+                }
+                break;
+            }
+
+            default:
+                error = "Agent sent a message type that is not valid in this session.";
+                break;
+            }
+
+            if (!error.empty())
+                break;
+            if (received.type == mosaic::protocol::MessageType::Goodbye)
+                break;
         }
 
+        if (!error.empty())
+            std::cerr << "Mosaic Agent session ended: " << error << '\n';
         incoming.Close();
         connected_.store(false);
-        std::cout << "Mosaic Agent disconnected.\n";
+        std::cout << "Mosaic Agent disconnected after " << videoFramesReceived
+                  << " video frames.\n";
     }
 }
