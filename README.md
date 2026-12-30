@@ -45,14 +45,14 @@ Replace 1 with the index shown for your TV. If `--display` is omitted, Mosaic us
 
 - **Mosaic Host:** runs on the PC connected to the TV; owns the full-screen output, layout, decoding, and composition.
 - **Mosaic Agent:** runs on each remote computer; captures its selected display/window and sends a compressed stream to the Host.
-- **Shared protocol:** defines source identity, stream metadata, pairing, and layout configuration.
+- **Shared protocol:** defines versioned packet framing and message identifiers; payload schemas and pairing are still to come.
 - **Renderer:** composes local and remote source textures into configurable rectangles.
 
 See [Architecture](docs/ARCHITECTURE.md), [Wire protocol](docs/PROTOCOL.md), [Roadmap](docs/ROADMAP.md), [Technical spikes](docs/TECHNICAL_SPIKES.md), and [Development setup](docs/DEV_SETUP.md).
 
 ## Platform and technology direction
 
-The first implementation is Windows-first and native C++20, built with CMake and MSVC. The current rendering prototype uses Direct3D 11. Windows Graphics Capture and Desktop Duplication will be evaluated for capture. FFmpeg and Media Foundation are candidates for video encoding/decoding.
+The first implementation is Windows-first and native C++20, built with CMake and MSVC. The Host currently uses Direct3D 11 and Windows Graphics Capture. Desktop Duplication remains a benchmark candidate if capture cadence or latency proves inadequate. Media Foundation and FFmpeg remain candidates for H.264 encoding/decoding.
 
 These are engineering decisions to validate, not claims that capture or streaming is already implemented. The transport and codec should be selected only after latency, quality, and stability tests on the actual desktop, laptop, and network.
 
@@ -69,6 +69,7 @@ Configure and build from a Developer PowerShell or a terminal where the Visual S
 ~~~powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ~~~
 
 Run the resulting executable from the corresponding configuration directory. To list displays or use a selected display:
@@ -78,7 +79,7 @@ Run the resulting executable from the corresponding configuration directory. To 
 .\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release and uploads each Host executable as a downloadable artifact. You can download the latest successful run's `mosaic-host-Release` artifact from the Actions tab without installing a compiler. A successful CI build is a compilation check; the rendering behaviour still needs to be tested on the actual Host PC and TV.
+The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release and uploads each Host executable as a downloadable artifact. You can download the latest successful run's `mosaic-host-Release` artifact from the Actions tab without installing a compiler. CI builds Debug and Release and runs the protocol unit tests. A successful CI run is a compilation/test check; rendering and capture behaviour still need to be verified on the actual Host PC and TV.
 
 ## Repository layout
 
