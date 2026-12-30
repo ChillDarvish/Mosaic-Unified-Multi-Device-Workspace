@@ -24,7 +24,7 @@ int main()
     auto layout = CreateDefaultLayout();
     Check(Validate(layout), "accept the built-in asymmetric layout");
     Check(layout.regions.size() == 3, "provide three initial layout regions");
-    Check(layout.regions.front().sourceId == kHostDesktopSourceId,
+    Check(layout.regions.front().sourceId == "host-desktop",
         "place the Host desktop in the primary region");
 
     auto duplicateId = layout;
