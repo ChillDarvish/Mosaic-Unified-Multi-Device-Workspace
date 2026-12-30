@@ -94,10 +94,13 @@ bool D3D11Renderer::Initialise(HWND window, std::wstring& error)
     swapChainDescription.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     swapChainDescription.SampleDesc.Count = 1;
     swapChainDescription.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    // Use the modern flip-model swap chain. The legacy DISCARD model adds
+    // an extra blit-style presentation path through DWM and is a poor fit for
+    // a low-latency, continuously updated desktop compositor.
     swapChainDescription.BufferCount = 2;
     swapChainDescription.OutputWindow = window;
     swapChainDescription.Windowed = TRUE;
-    swapChainDescription.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+    swapChainDescription.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
     constexpr D3D_FEATURE_LEVEL requestedFeatureLevels[] =
     {
