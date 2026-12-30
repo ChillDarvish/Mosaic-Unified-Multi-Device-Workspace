@@ -435,9 +435,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
                 << state.capture.AverageFrameIntervalMs() << L"/"
                 << state.capture.MaximumFrameIntervalMs() << L" ms avg/max (source timestamps, session) | frame age DWM->callback avg/max "
                 << state.capture.AverageCallbackFrameAgeMs() << L"/"
-                << state.capture.MaximumCallbackFrameAgeMs() << L" ms (session) | frame age DWM->render avg/max "
-                << (frameAgeSampleCount == 0 ? 0.0 : frameAgeMsTotal / static_cast<double>(frameAgeSampleCount))
-                << L"/" << frameAgeMsMaximum << L" ms (new frames, last 1s) | render+present avg/max "
+                << state.capture.MaximumCallbackFrameAgeMs() << L" ms (session) | frame age DWM->render avg/max ";
+            if (frameAgeSampleCount == 0)
+            {
+                title << L"n/a";
+            }
+            else
+            {
+                title << frameAgeMsTotal / static_cast<double>(frameAgeSampleCount)
+                    << L"/" << frameAgeMsMaximum;
+            }
+            title << L" ms (new frames, last 1s) | render+present avg/max "
                 << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s)";
             SetWindowTextW(window, title.str().c_str());
 
