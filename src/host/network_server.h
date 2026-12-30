@@ -4,7 +4,6 @@
 
 #include <atomic>
 #include <cstdint>
-#include <mutex>
 #include <string>
 #include <thread>
 
@@ -26,8 +25,6 @@ private:
     void Run();
 
     mosaic::transport::TcpListener listener_;
-    mutable std::mutex connectionMutex_;
-    mosaic::transport::TcpConnection connection_;
     std::thread worker_;
     std::atomic<bool> stopping_{ false };
     std::atomic<bool> connected_{ false };
