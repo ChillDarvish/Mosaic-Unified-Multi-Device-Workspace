@@ -12,7 +12,7 @@ The PC connected to the TV is the **Host**. The laptop is a **Remote Agent**. Co
 - Host TCP listener, Agent Hello/Welcome handshake, and Ping/Pong heartbeat.
 - Agent-side primary-display capture using Windows Graphics Capture and Direct3D 11.
 - Agent-side GPU-to-CPU readback and Windows Imaging Component (WIC) software JPEG encoding.
-- Agent transmits MJPEG VideoFrame packets over TCP, targeting approximately 10 FPS.
+- Agent transmits MJPEG VideoFrame packets over TCP, targeting approximately 10 FPS, with cursor capture enabled.
 - Host validates incoming packets, retains the newest encoded frame, decodes JPEG with WIC, uploads pixels to a Direct3D texture, and renders the remote feed in the `remote-laptop` layout region.
 - Debug and Release CI builds with protocol, layout, and transport tests.
 
@@ -26,7 +26,8 @@ This is the first end-to-end remote-video path. It is a functional prototype, no
 - Listens for one remote Agent on TCP port 47832.
 - Validates the protocol handshake, packet sequence, VideoFrame descriptor, and supported MJPEG codec.
 - Retains only the newest encoded remote frame, decodes it, and updates the Direct3D remote texture.
-- Composites the remote texture into the layout region whose source ID is `remote-laptop`, preserving its aspect ratio.
+- Uses a picture-in-picture layout: Host desktop fills the canvas and the remote laptop occupies a large 16:9 upper-right region.
+- Registers Ctrl+Alt+M as a global minimise/restore shortcut so the Host desktop remains accessible while Mosaic is full-screen.
 
 ### Mosaic Agent
 - Creates a Direct3D 11 device and captures the primary display with Windows Graphics Capture.
@@ -52,4 +53,4 @@ This is the first end-to-end remote-video path. It is a functional prototype, no
 
 ## Current scope
 Included: one Host, one Agent, local Host capture, Agent primary-display capture, MJPEG encoding/transmission, Host JPEG decoding, remote texture upload, and compositing in the remote-laptop region.
-Excluded: remote input, audio, internet relay/NAT traversal, multiple Agents, automatic discovery, and saved profiles.
+Excluded: forwarding keyboard/mouse input to the Agent (the remote cursor is currently only visible in the captured image), audio, internet relay/NAT traversal, multiple Agents, automatic discovery, and saved profiles.
