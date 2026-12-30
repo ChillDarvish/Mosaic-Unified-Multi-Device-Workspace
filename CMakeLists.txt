@@ -52,6 +52,8 @@ target_link_libraries(mosaic-agent PRIVATE
     d3d11
     dxgi
     windowsapp
+    windowscodecs
+    ole32
 )
 
 target_compile_definitions(mosaic-host PRIVATE
