@@ -168,37 +168,40 @@ namespace
         ComPtr<ID3D11Texture2D>& staging, std::vector<BYTE>& pixels,
         std::vector<std::byte>& jpeg, UINT& width, UINT& height, std::string& error)
     {
-        ComPtr<ID3D11Texture2D> source;
-        capture.GetLatestTexture(source.GetAddressOf());
-        if (!source) return false;
+        width = capture.FrameWidth();
+        height = capture.FrameHeight();
+        if (width == 0 || height == 0) return false;
 
-        D3D11_TEXTURE2D_DESC desc{};
-        source->GetDesc(&desc);
-        if (desc.Width == 0 || desc.Height == 0 || desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM)
-            return false;
+        D3D11_TEXTURE2D_DESC readback{};
+        readback.Width = width;
+        readback.Height = height;
+        readback.MipLevels = 1;
+        readback.ArraySize = 1;
+        readback.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        readback.SampleDesc.Count = 1;
+        readback.Usage = D3D11_USAGE_STAGING;
+        readback.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
 
-        if (!staging)
+        D3D11_TEXTURE2D_DESC current{};
+        if (staging) staging->GetDesc(&current);
+        if (!staging || current.Width != width || current.Height != height
+            || current.Format != readback.Format)
         {
-            D3D11_TEXTURE2D_DESC readback = desc;
-            readback.Usage = D3D11_USAGE_STAGING;
-            readback.BindFlags = 0;
-            readback.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-            readback.MiscFlags = 0;
-            readback.MipLevels = 1;
-            readback.ArraySize = 1;
-            readback.SampleDesc.Count = 1;
-            readback.SampleDesc.Quality = 0;
-            const HRESULT hr = device->CreateTexture2D(&readback, nullptr, staging.GetAddressOf());
-            if (FAILED(hr)) { error = "Could not allocate the GPU readback texture."; return false; }
+            staging.Reset();
+            const HRESULT createResult = device->CreateTexture2D(&readback, nullptr,
+                staging.GetAddressOf());
+            if (FAILED(createResult))
+            {
+                error = "Could not allocate the GPU readback texture.";
+                return false;
+            }
         }
 
-        context->CopyResource(staging.Get(), source.Get());
+        if (!capture.CopyLatestFrameTo(staging.Get())) return false;
         D3D11_MAPPED_SUBRESOURCE mapped{};
         const HRESULT mapResult = context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
         if (FAILED(mapResult)) { error = "Could not read back the captured GPU frame."; return false; }
 
-        width = desc.Width;
-        height = desc.Height;
         const std::size_t rowBytes = static_cast<std::size_t>(width) * 4;
         pixels.resize(rowBytes * height);
         for (UINT row = 0; row < height; ++row)
@@ -207,8 +210,7 @@ namespace
                 rowBytes);
         context->Unmap(staging.Get(), 0);
         return EncodeJpeg(factory, width, height, pixels, jpeg, error);
-    }
-}
+    }}
 
 int main(int argc, char** argv)
 {
