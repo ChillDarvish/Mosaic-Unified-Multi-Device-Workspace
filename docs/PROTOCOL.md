@@ -4,7 +4,7 @@
 
 The shared protocol is transport-independent. It defines the byte framing used by the Host and Agent; it does not depend on Win32, Direct3D, or a particular socket API.
 
-Version 1 currently defines the fixed packet header and message identifiers. Payload schemas, transport, pairing, and encryption are not implemented yet.
+Version 1 defines the fixed packet header, message identifiers, and initial Hello, Welcome, and VideoFrame payload schemas. The socket transport, pairing, and encryption are not implemented yet.
 
 ## Packet header
 
@@ -35,7 +35,44 @@ The sender timestamp is monotonic only within the sender's own clock domain. It 
 | 6 | `Goodbye` | Graceful stream shutdown |
 | 7 | `Error` | Protocol or stream error |
 
-The names establish message identifiers only. Their payload layouts must be specified before either endpoint sends them.
+The current payload layouts are:
+
+### `Hello` — 28 bytes
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 16 | Device identifier (opaque 128-bit value) |
+| 16 | 4 | Source width in pixels |
+| 20 | 4 | Source height in pixels |
+| 24 | 2 | Maximum frames per second |
+| 26 | 2 | Supported codec bitmask (H.264 = 1, HEVC = 2) |
+
+The device identifier must not be all zeroes. Dimensions are limited to 1–16,384 pixels per axis; advertised frame rate is 1–240 FPS. At least one known codec flag is required.
+
+### `Welcome` — 20 bytes
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 8 | Host-assigned stream identifier |
+| 8 | 2 | Selected codec (H.264 = 1, HEVC = 2) |
+| 10 | 4 | Negotiated width |
+| 14 | 4 | Negotiated height |
+| 18 | 2 | Negotiated frames per second |
+
+Stream identifier must be non-zero. Dimensions and frame-rate limits match the Hello constraints.
+
+### `VideoFrame` — 12-byte prefix followed by encoded access unit
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 8 | Stream identifier |
+| 8 | 2 | Flags (bit 0 = key frame; all other bits reserved) |
+| 10 | 2 | Reserved; must be zero |
+| 12 | variable | Encoded H.264 or HEVC access unit |
+
+A VideoFrame must contain at least one byte after its metadata prefix. Sequence number and sender timestamp come from the common packet header. The timestamp remains in the sender's clock domain.
+
+These schemas establish framing only. They do not imply that the Host or Agent can yet open a stream or encode/decode video.
 
 ## Security boundary
 
@@ -43,7 +80,7 @@ This framing format provides no encryption, authentication, or replay protection
 
 ## Tests
 
-`mosaic-protocol-tests` validates big-endian round-tripping, magic/version/type handling, truncated headers, and payload-size limits. Run it with:
+`mosaic-protocol-tests` validates big-endian round-tripping, packet header rejection cases, Hello/Welcome negotiation payloads, and VideoFrame metadata. Run it with:
 
 ~~~powershell
 cmake --build build --config Release
