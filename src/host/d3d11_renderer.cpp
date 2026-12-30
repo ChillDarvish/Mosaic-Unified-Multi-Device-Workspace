@@ -442,7 +442,7 @@ void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture, bool single
         for (const auto& region : layout_.regions)
         {
             const bool isHostDesktop =
-                region.sourceId == mosaic::layout::kHostDesktopSourceId;
+                region.sourceId == "host-desktop";
 
             if (isHostDesktop && desktopTexture != nullptr
                 && sourceWidth != 0 && sourceHeight != 0)
