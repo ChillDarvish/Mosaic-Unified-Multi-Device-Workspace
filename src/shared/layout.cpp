@@ -7,9 +7,11 @@ namespace mosaic::layout
     Layout CreateDefaultLayout()
     {
         Layout layout;
-        layout.name = "Desktop with laptop picture-in-picture";
+        layout.name = "Desktop with large laptop picture-in-picture";
         // Keep the Host desktop at native canvas size, then use the otherwise
         // under-utilised upper-right area for a large 16:9 laptop window.
+        // At 62% of both canvas dimensions, the remote feed is substantially
+        // larger while preserving enough of the Host desktop to remain useful.
         layout.regions = {
             {
                 "primary",
@@ -21,7 +23,7 @@ namespace mosaic::layout
             {
                 "remote-laptop",
                 "remote-laptop",
-                {0.46f, 0.04f, 0.52f, 0.52f},
+                {0.36f, 0.04f, 0.62f, 0.62f},
                 FitMode::Contain,
                 1
             }
