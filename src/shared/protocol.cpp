@@ -120,6 +120,23 @@ namespace mosaic::protocol
         return true;
     }
 
+    bool DecodeVideoFramePayload(
+        std::span<const std::byte> payload,
+        VideoFrameDescriptor& descriptor,
+        std::span<const std::byte>& encodedFrame) noexcept
+    {
+        if (payload.size() <= kVideoFramePrefixSize)
+            return false;
+
+        VideoFrameDescriptor decoded{};
+        if (!DecodeVideoFramePrefix(payload.first(kVideoFramePrefixSize), decoded))
+            return false;
+
+        descriptor = decoded;
+        encodedFrame = payload.subspan(kVideoFramePrefixSize);
+        return true;
+    }
+
     bool EncodeHeader(const PacketHeader& header, EncodedHeader& encoded) noexcept
     {
         const auto type = static_cast<std::uint16_t>(header.type);
