@@ -24,7 +24,7 @@ cbuffer DrawConstants : register(b0)
 struct VertexOutput
 {
     float4 position : SV_POSITION;
-    float4 colour : COLOR0;
+    float2 uv : TEXCOORD0;
 };
 
 VertexOutput VSMain(uint vertexId : SV_VertexID)
@@ -46,13 +46,17 @@ VertexOutput VSMain(uint vertexId : SV_VertexID)
         1.0 - screenPosition.y * 2.0,
         0.0,
         1.0);
-    output.colour = tint;
+    output.uv = localPosition;
     return output;
 }
 
+Texture2D desktopTexture : register(t0);
+SamplerState desktopSampler : register(s0);
+
 float4 PSMain(VertexOutput input) : SV_TARGET
 {
-    return input.colour;
+    if (tint.a < 0.5) return float4(tint.rgb, 1.0);
+    return desktopTexture.Sample(desktopSampler, input.uv);
 }
 )";
 
@@ -206,6 +210,19 @@ bool D3D11Renderer::Initialise(HWND window, std::wstring& error)
         return false;
     }
 
+    D3D11_SAMPLER_DESC samplerDescription{};
+    samplerDescription.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    samplerDescription.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+    samplerDescription.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+    samplerDescription.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    samplerDescription.MaxLOD = D3D11_FLOAT32_MAX;
+    result = device_->CreateSamplerState(&samplerDescription, samplerState_.GetAddressOf());
+    if (FAILED(result))
+    {
+        error = L"Could not create the desktop texture sampler.";
+        return false;
+    }
+
     if (!CreateRenderTarget())
     {
         error = L"Could not create the Direct3D render target.";
@@ -272,11 +289,12 @@ void D3D11Renderer::DrawRegion(
     float height,
     float red,
     float green,
-    float blue)
+    float blue,
+    bool useTexture)
 {
     const DrawConstants constants{
         {x, y, width, height},
-        {red, green, blue, 1.0f}
+        {red, green, blue, useTexture ? 1.0f : 0.0f}
     };
 
     context_->UpdateSubresource(
@@ -290,7 +308,7 @@ void D3D11Renderer::DrawRegion(
     context_->Draw(4, 0);
 }
 
-void D3D11Renderer::Render()
+void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture)
 {
     if (!IsReady())
     {
@@ -320,10 +338,19 @@ void D3D11Renderer::Render()
     context_->VSSetConstantBuffers(0, 1, &constantsBuffer);
     context_->PSSetConstantBuffers(0, 1, &constantsBuffer);
 
-    // Large primary region, plus two smaller right-hand regions.
-    DrawRegion(0.035f, 0.055f, 0.615f, 0.89f, 0.20f, 0.34f, 0.48f);
-    DrawRegion(0.685f, 0.055f, 0.28f, 0.415f, 0.38f, 0.34f, 0.25f);
-    DrawRegion(0.685f, 0.53f, 0.28f, 0.415f, 0.34f, 0.25f, 0.38f);
+    ID3D11SamplerState* sampler = samplerState_.Get();
+    context_->PSSetSamplers(0, 1, &sampler);
+
+    ID3D11ShaderResourceView* view = desktopTexture;
+    context_->PSSetShaderResources(0, 1, &view);
+    DrawRegion(0.035f, 0.055f, 0.615f, 0.89f, 1.0f, 1.0f, 1.0f,
+        desktopTexture != nullptr);
+
+    // Remote-device panels remain placeholders until Agent streaming is implemented.
+    view = nullptr;
+    context_->PSSetShaderResources(0, 1, &view);
+    DrawRegion(0.685f, 0.055f, 0.28f, 0.415f, 0.38f, 0.34f, 0.25f, false);
+    DrawRegion(0.685f, 0.53f, 0.28f, 0.415f, 0.34f, 0.25f, 0.38f, false);
 
     swapChain_->Present(1, 0);
 }
@@ -331,6 +358,11 @@ void D3D11Renderer::Render()
 ID3D11Device* D3D11Renderer::GetDevice() const noexcept
 {
     return device_.Get();
+}
+
+ID3D11DeviceContext* D3D11Renderer::GetContext() const noexcept
+{
+    return context_.Get();
 }
 
 bool D3D11Renderer::IsReady() const noexcept
@@ -341,5 +373,6 @@ bool D3D11Renderer::IsReady() const noexcept
         && renderTarget_ != nullptr
         && vertexShader_ != nullptr
         && pixelShader_ != nullptr
-        && constantsBuffer_ != nullptr;
+        && constantsBuffer_ != nullptr
+        && samplerState_ != nullptr;
 }
