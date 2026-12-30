@@ -19,7 +19,7 @@ The first usable version is view-only. Remote keyboard/mouse control, audio rout
 
 ## Current prototype
 
-The Host creates a Win32 window and Direct3D 11 device, captures the selected display through Windows Graphics Capture, and renders the captured desktop in the large region of an asymmetric layout. The other two regions are placeholders. The flip-model swap chain uses a one-frame presentation queue. No remote stream is received yet.
+The Host creates a Win32 window and Direct3D 11 device, captures the selected display through Windows Graphics Capture, and renders the captured desktop in the large region of an asymmetric layout. The other two regions are placeholders. The flip-model swap chain uses a one-frame presentation queue. Regions are now defined by a validated, normalised layout model rather than renderer-owned coordinates. No remote stream is received yet.
 
 Launch full-screen on the primary display by default:
 
@@ -46,6 +46,7 @@ Replace 1 with the index shown for your TV. If `--display` is omitted, Mosaic us
 - **Mosaic Host:** runs on the PC connected to the TV; owns the full-screen output, layout, decoding, and composition.
 - **Mosaic Agent:** runs on each remote computer; captures its selected display/window and sends a compressed stream to the Host.
 - **Shared protocol:** defines versioned packet framing and message identifiers; payload schemas and pairing are still to come.
+- **Shared layout:** defines normalised region geometry and fit modes independently of the renderer.
 - **Renderer:** composes local and remote source textures into configurable rectangles.
 
 See [Architecture](docs/ARCHITECTURE.md), [Wire protocol](docs/PROTOCOL.md), [Roadmap](docs/ROADMAP.md), [Technical spikes](docs/TECHNICAL_SPIKES.md), and [Development setup](docs/DEV_SETUP.md).
