@@ -64,6 +64,22 @@ std::uint16_t HostNetworkServer::Port() const noexcept
     return port_;
 }
 
+bool HostNetworkServer::QueueInputEvent(const mosaic::protocol::InputEvent& event)
+{
+    mosaic::protocol::EncodedInputEvent validation{};
+    if (!mosaic::protocol::EncodeInputEvent(event, validation) || !connected_.load())
+        return false;
+    std::lock_guard<std::mutex> lock(inputMutex_);
+    // Pointer motion is lossy by nature; keep only the newest queued move to
+    // prevent a slow network from building a long trail of stale cursor events.
+    if (event.kind == mosaic::protocol::InputKind::MouseMove && !pendingInput_.empty()
+        && pendingInput_.back().kind == mosaic::protocol::InputKind::MouseMove)
+        pendingInput_.back() = event;
+    else if (pendingInput_.size() < 256)
+        pendingInput_.push_back(event);
+    return true;
+}
+
 bool HostNetworkServer::GetLatestVideoFrame(std::vector<std::byte>& encodedFrame,
     mosaic::protocol::VideoFrameDescriptor& descriptor, std::uint64_t& generation) const
 {
@@ -122,9 +138,29 @@ void HostNetworkServer::Run()
         std::uint64_t lastSequence = header.sequence;
         std::uint64_t videoFramesReceived = 0;
         std::cout << "Mosaic Agent connected. Waiting for video frames.\n";
+        hostSequence_ = 2;
         while (!stopping_.load() && incoming.IsOpen())
         {
-            if (!incoming.WaitReadable(100))
+            // Drain queued Host-to-Agent input before waiting for the next frame.
+            for (;;)
+            {
+                mosaic::protocol::InputEvent event{};
+                {
+                    std::lock_guard<std::mutex> lock(inputMutex_);
+                    if (pendingInput_.empty()) break;
+                    event = pendingInput_.front();
+                    pendingInput_.pop_front();
+                }
+                mosaic::protocol::EncodedInputEvent encoded{};
+                if (!mosaic::protocol::EncodeInputEvent(event, encoded)) continue;
+                mosaic::protocol::PacketHeader inputHeader{
+                    mosaic::protocol::MessageType::InputEvent,
+                    static_cast<std::uint32_t>(encoded.size()), hostSequence_++, 0
+                };
+                if (!incoming.SendPacket(inputHeader, encoded, error)) break;
+            }
+            if (!error.empty()) break;
+            if (!incoming.WaitReadable(20))
                 continue;
 
             mosaic::protocol::PacketHeader received{};
@@ -211,6 +247,7 @@ void HostNetworkServer::Run()
         if (!error.empty())
             std::cerr << "Mosaic Agent session ended: " << error << '\n';
         incoming.Close();
+        { std::lock_guard<std::mutex> lock(inputMutex_); pendingInput_.clear(); }
         connected_.store(false);
         std::cout << "Mosaic Agent disconnected after " << videoFramesReceived
                   << " video frames.\n";
