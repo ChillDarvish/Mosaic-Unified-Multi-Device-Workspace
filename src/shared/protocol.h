@@ -22,7 +22,8 @@ namespace mosaic::protocol
         Ping = 4,
         Pong = 5,
         Goodbye = 6,
-        Error = 7
+        Error = 7,
+        InputEvent = 8
     };
 
     // All integer fields are encoded as big-endian values. The timestamp is
@@ -73,6 +74,25 @@ namespace mosaic::protocol
         std::span<const std::byte> payload,
         VideoFrameDescriptor& descriptor,
         std::span<const std::byte>& encodedFrame) noexcept;
+
+    // Host-to-Agent input event payload. Coordinates are normalised to 0..65535.
+    // For Key, code is a Win32 virtual-key code; for MouseButton, code is
+    // 1=left, 2=right, 3=middle. MouseWheel uses value as a signed wheel delta.
+    inline constexpr std::size_t kInputEventSize = 16;
+    enum class InputKind : std::uint8_t { MouseMove = 1, MouseButton = 2, MouseWheel = 3, Key = 4 };
+    enum class InputAction : std::uint8_t { None = 0, Down = 1, Up = 2 };
+    struct InputEvent
+    {
+        InputKind kind = InputKind::MouseMove;
+        InputAction action = InputAction::None;
+        std::uint16_t code = 0;
+        std::uint16_t x = 0;
+        std::uint16_t y = 0;
+        std::int32_t value = 0;
+    };
+    using EncodedInputEvent = std::array<std::byte, kInputEventSize>;
+    [[nodiscard]] bool EncodeInputEvent(const InputEvent& event, EncodedInputEvent& encoded) noexcept;
+    [[nodiscard]] bool DecodeInputEvent(std::span<const std::byte> encoded, InputEvent& event) noexcept;
 
     [[nodiscard]] bool EncodeHeader(
         const PacketHeader& header,
