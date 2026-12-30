@@ -2,6 +2,8 @@
 
 #include <d3dcompiler.h>
 
+#include <algorithm>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -340,9 +342,7 @@ void D3D11Renderer::DrawRegion(
 void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture, bool singleSource)
 {
     if (!IsReady())
-    {
         return;
-    }
 
     constexpr float background[] = {0.035f, 0.04f, 0.05f, 1.0f};
     context_->OMSetRenderTargets(1, renderTarget_.GetAddressOf(), nullptr);
@@ -370,20 +370,8 @@ void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture, bool single
     ID3D11SamplerState* sampler = samplerState_.Get();
     context_->PSSetSamplers(0, 1, &sampler);
 
-    ID3D11ShaderResourceView* view = desktopTexture;
-    context_->PSSetShaderResources(0, 1, &view);
-
-    // Fit the captured desktop inside its panel without changing its aspect ratio.
-    // The unused part of the panel remains the cleared background colour.
-    const float panelX = singleSource ? 0.0f : 0.035f;
-    const float panelY = singleSource ? 0.0f : 0.055f;
-    const float panelWidth = singleSource ? 1.0f : 0.615f;
-    const float panelHeight = singleSource ? 1.0f : 0.89f;
-    float fittedX = panelX;
-    float fittedY = panelY;
-    float fittedWidth = panelWidth;
-    float fittedHeight = panelHeight;
-
+    UINT sourceWidth = 0;
+    UINT sourceHeight = 0;
     if (desktopTexture != nullptr)
     {
         Microsoft::WRL::ComPtr<ID3D11Resource> resource;
@@ -391,44 +379,107 @@ void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture, bool single
         Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
         if (SUCCEEDED(resource.As(&texture)))
         {
-            D3D11_TEXTURE2D_DESC textureDescription{};
-            texture->GetDesc(&textureDescription);
-            if (textureDescription.Width != 0 && textureDescription.Height != 0)
-            {
-                const float sourceAspect =
-                    static_cast<float>(textureDescription.Width)
-                    / static_cast<float>(textureDescription.Height);
-                const float panelPixelWidth = panelWidth * static_cast<float>(width_);
-                const float panelPixelHeight = panelHeight * static_cast<float>(height_);
-                const float panelAspect = panelPixelWidth / panelPixelHeight;
+            D3D11_TEXTURE2D_DESC description{};
+            texture->GetDesc(&description);
+            sourceWidth = description.Width;
+            sourceHeight = description.Height;
+        }
+    }
 
-                if (sourceAspect > panelAspect)
-                {
-                    fittedHeight = (panelPixelWidth / sourceAspect)
-                        / static_cast<float>(height_);
-                    fittedY += (panelHeight - fittedHeight) * 0.5f;
-                }
-                else
-                {
-                    fittedWidth = (panelPixelHeight * sourceAspect)
-                        / static_cast<float>(width_);
-                    fittedX += (panelWidth - fittedWidth) * 0.5f;
-                }
+    const auto fitRectangle = [this, sourceWidth, sourceHeight](
+        const mosaic::layout::NormalizedRect& bounds,
+        mosaic::layout::FitMode fitMode)
+    {
+        auto fitted = bounds;
+        if (fitMode != mosaic::layout::FitMode::Contain
+            || sourceWidth == 0 || sourceHeight == 0)
+        {
+            return fitted;
+        }
+
+        const float sourceAspect =
+            static_cast<float>(sourceWidth) / static_cast<float>(sourceHeight);
+        const float panelPixelWidth = bounds.width * static_cast<float>(width_);
+        const float panelPixelHeight = bounds.height * static_cast<float>(height_);
+        const float panelAspect = panelPixelWidth / panelPixelHeight;
+
+        if (sourceAspect > panelAspect)
+        {
+            fitted.height = (panelPixelWidth / sourceAspect)
+                / static_cast<float>(height_);
+            fitted.y += (bounds.height - fitted.height) * 0.5f;
+        }
+        else
+        {
+            fitted.width = (panelPixelHeight * sourceAspect)
+                / static_cast<float>(width_);
+            fitted.x += (bounds.width - fitted.width) * 0.5f;
+        }
+
+        return fitted;
+    };
+
+    ID3D11ShaderResourceView* view = desktopTexture;
+    context_->PSSetShaderResources(0, 1, &view);
+
+    if (singleSource)
+    {
+        const mosaic::layout::NormalizedRect canvas{0.0f, 0.0f, 1.0f, 1.0f};
+        if (desktopTexture != nullptr && sourceWidth != 0 && sourceHeight != 0)
+        {
+            const auto fitted = fitRectangle(canvas, mosaic::layout::FitMode::Contain);
+            DrawRegion(fitted.x, fitted.y, fitted.width, fitted.height,
+                1.0f, 1.0f, 1.0f, true);
+        }
+        else
+        {
+            DrawRegion(0.0f, 0.0f, 1.0f, 1.0f,
+                0.07f, 0.08f, 0.10f, false);
+        }
+    }
+    else
+    {
+        for (const auto& region : layout_.regions)
+        {
+            const bool isHostDesktop =
+                region.sourceId == mosaic::layout::kHostDesktopSourceId;
+
+            if (isHostDesktop && desktopTexture != nullptr
+                && sourceWidth != 0 && sourceHeight != 0)
+            {
+                const auto fitted = fitRectangle(region.bounds, region.fitMode);
+                DrawRegion(fitted.x, fitted.y, fitted.width, fitted.height,
+                    1.0f, 1.0f, 1.0f, true);
+                continue;
+            }
+
+            // Remote source regions remain visibly distinct placeholders until
+            // the Agent/receiver path supplies actual decoded textures.
+            if (isHostDesktop)
+            {
+                DrawRegion(region.bounds.x, region.bounds.y,
+                    region.bounds.width, region.bounds.height,
+                    0.07f, 0.08f, 0.10f, false);
+            }
+            else if (region.sourceId == "remote-laptop")
+            {
+                DrawRegion(region.bounds.x, region.bounds.y,
+                    region.bounds.width, region.bounds.height,
+                    0.38f, 0.34f, 0.25f, false);
+            }
+            else
+            {
+                DrawRegion(region.bounds.x, region.bounds.y,
+                    region.bounds.width, region.bounds.height,
+                    0.34f, 0.25f, 0.38f, false);
             }
         }
     }
 
-    DrawRegion(fittedX, fittedY, fittedWidth, fittedHeight,
-        1.0f, 1.0f, 1.0f, desktopTexture != nullptr);
-
-    // Remote-device panels remain placeholders until Agent streaming is implemented.
-    if (!singleSource)
-    {
-        view = nullptr;
-        context_->PSSetShaderResources(0, 1, &view);
-        DrawRegion(0.685f, 0.055f, 0.28f, 0.415f, 0.38f, 0.34f, 0.25f, false);
-        DrawRegion(0.685f, 0.53f, 0.28f, 0.415f, 0.34f, 0.25f, 0.38f, false);
-    }
+    // Do not leave the capture texture bound while the capture callback writes
+    // the next frame into that texture on the shared immediate context.
+    view = nullptr;
+    context_->PSSetShaderResources(0, 1, &view);
 
     swapChain_->Present(1, 0);
 }
@@ -468,6 +519,20 @@ bool D3D11Renderer::WaitForFrame() const noexcept
         MWMO_INPUTAVAILABLE);
 
     return result == WAIT_OBJECT_0;
+}
+
+bool D3D11Renderer::SetLayout(const mosaic::layout::Layout& layout)
+{
+    if (!mosaic::layout::Validate(layout))
+        return false;
+
+    layout_ = layout;
+    std::stable_sort(layout_.regions.begin(), layout_.regions.end(),
+        [](const mosaic::layout::Region& left, const mosaic::layout::Region& right)
+        {
+            return left.zOrder < right.zOrder;
+        });
+    return true;
 }
 
 bool D3D11Renderer::IsReady() const noexcept
