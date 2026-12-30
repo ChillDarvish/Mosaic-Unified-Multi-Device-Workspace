@@ -124,6 +124,22 @@ int main()
     invalidFrame = {VideoCodec::Mjpeg, 0, 1920, kMaximumVideoDimension + 1};
     Check(!EncodeVideoFramePrefix(invalidFrame, framePrefix), "reject unreasonable video dimensions");
 
+    InputEvent mouseMove{InputKind::MouseMove, InputAction::None, 0, 32768, 65535, 0};
+    EncodedInputEvent inputBytes{};
+    Check(EncodeInputEvent(mouseMove, inputBytes), "encode a normalised mouse-move event");
+    InputEvent decodedInput{};
+    Check(DecodeInputEvent(inputBytes, decodedInput), "decode a mouse-move event");
+    Check(decodedInput.kind == mouseMove.kind && decodedInput.x == mouseMove.x
+        && decodedInput.y == mouseMove.y, "preserve normalised pointer coordinates");
+    InputEvent keyDown{InputKind::Key, InputAction::Down, 0x41, 0, 0, 0};
+    Check(EncodeInputEvent(keyDown, inputBytes) && DecodeInputEvent(inputBytes, decodedInput)
+        && decodedInput.code == 0x41 && decodedInput.action == InputAction::Down,
+        "round-trip a virtual-key press");
+    InputEvent invalidButton{InputKind::MouseButton, InputAction::Down, 9, 0, 0, 0};
+    Check(!EncodeInputEvent(invalidButton, inputBytes), "reject unsupported mouse buttons");
+    PacketHeader inputHeader{MessageType::InputEvent, static_cast<std::uint32_t>(kInputEventSize), 9, 0};
+    Check(EncodeHeader(inputHeader, encoded), "accept the new InputEvent packet type");
+
     if (failures != 0)
     {
         std::cerr << failures << " protocol test(s) failed.\n";
