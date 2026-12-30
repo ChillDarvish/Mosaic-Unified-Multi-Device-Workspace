@@ -4,7 +4,6 @@
 #include <array>
 #include <cstddef>
 #include <iostream>
-#include <span>
 #include <vector>
 
 namespace
@@ -153,10 +152,9 @@ void HostNetworkServer::Run()
             case mosaic::protocol::MessageType::VideoFrame:
             {
                 mosaic::protocol::VideoFrameDescriptor descriptor{};
-                if (body.size() <= mosaic::protocol::kVideoFramePrefixSize
-                    || !mosaic::protocol::DecodeVideoFramePrefix(
-                        std::span<const std::byte>(body.data(),
-                            mosaic::protocol::kVideoFramePrefixSize), descriptor))
+                std::span<const std::byte> encodedFrame;
+                if (!mosaic::protocol::DecodeVideoFramePayload(
+                    body, descriptor, encodedFrame))
                 {
                     error = "Rejected an invalid or empty VideoFrame payload.";
                     break;
@@ -170,7 +168,7 @@ void HostNetworkServer::Run()
                     std::cout << "Agent video ingress: " << videoFramesReceived
                               << " frames; " << codec << ' '
                               << descriptor.width << 'x' << descriptor.height
-                              << "; latest packet " << body.size() << " bytes.\n";
+                              << "; encoded image " << encodedFrame.size() << " bytes.\n";
                 }
                 break;
             }
