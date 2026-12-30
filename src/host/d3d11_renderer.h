@@ -15,6 +15,7 @@ public:
     void Render();
 
     [[nodiscard]] bool IsReady() const noexcept;
+    [[nodiscard]] ID3D11Device* GetDevice() const noexcept;
 
 private:
     bool CreateRenderTarget();
