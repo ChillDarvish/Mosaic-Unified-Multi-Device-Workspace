@@ -253,7 +253,7 @@ int main(int argc, char** argv)
 
     WindowsGraphicsCapture capture;
     std::wstring captureError;
-    if (!capture.Start(nullptr, monitor, d3dDevice.Get(), d3dContext.Get(), captureError))
+    if (!capture.Start(nullptr, monitor, d3dDevice.Get(), d3dContext.Get(), captureError, true))
     {
         std::wcerr << L"Display capture could not start: " << captureError << L'\n';
         CoUninitialize(); return 1;
