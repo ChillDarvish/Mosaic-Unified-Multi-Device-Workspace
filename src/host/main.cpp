@@ -76,7 +76,7 @@ namespace
             description += L"\n";
         }
 
-        description += L"\nLaunch with --fullscreen --display N to use a display.";
+        description += L"\nLaunch with --display N to use a display (full-screen by default).";
         return description;
     }
 
@@ -169,6 +169,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         if (argument == L"--fullscreen")
         {
             fullscreen = true;
+        }
+        else if (argument == L"--windowed")
+        {
+            fullscreen = false;
         }
         else if (argument == L"--single-source")
         {
