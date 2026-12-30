@@ -81,15 +81,15 @@ Windows Graphics Capture provides display/window capture APIs and Direct3D-backe
 
 ## Layout model
 
-A layout is a list of source placements. Each placement should contain:
+A layout is a validated list of source placements, defined in `src/shared/layout.h` independently of the renderer. Each placement contains:
 
 - `source_id`
 - `x`, `y`, `width`, `height` as normalised values from 0.0 to 1.0
 - `fit_mode` (`contain`, `cover`, or `stretch`)
 - `z_order`
-- optional `rotation` and `muted` fields for later use
+- `region_id` to identify the placement separately from its source\n- optional `rotation` and `muted` fields for later use
 
-Normalised coordinates make layouts independent of the TV's exact resolution. The renderer converts them into output pixels at runtime.
+Normalised coordinates make layouts independent of the TV's exact resolution. The renderer sorts regions by z-order, converts normalised bounds to output pixels, and applies the requested fit mode. The initial built-in layout is asymmetric; runtime editing and layout serialisation are not implemented yet.
 
 ## First milestone scope
 
