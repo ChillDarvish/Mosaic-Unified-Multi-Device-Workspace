@@ -33,6 +33,7 @@ The current Agent executable proves the LAN connection and protocol handshake on
 
 ### Shared protocol and transport
 - 28-byte big-endian packet header with magic, protocol version, message type, payload size, sequence, and monotonic timestamp.
+- Defined VideoFrame payload prefix: codec identifier (H.264 or MJPEG), flags, width, and height, all validated before use. Encoded frame bytes follow the fixed 12-byte prefix.
 - TCP transport sends complete framed packets and handles partial socket reads/writes.
 - Current Hello/Welcome payloads are fixed handshake identifiers. Authentication and encryption are not implemented.
 
@@ -41,7 +42,7 @@ The current Agent executable proves the LAN connection and protocol handshake on
 ## Video pipeline target
 1. Capture a frame from the Agent's selected display/window.
 2. Encode using hardware H.264 where available.
-3. Send encoded frames with stream metadata and timestamps.
+3. Send encoded frames with the VideoFrame descriptor (codec and dimensions) and packet timestamp.
 4. Decode on the Host into a Direct3D-compatible texture.
 5. Composite the remote texture alongside the local Host source.
 
