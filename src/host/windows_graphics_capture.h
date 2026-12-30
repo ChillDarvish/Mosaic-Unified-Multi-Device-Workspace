@@ -27,6 +27,8 @@ public:
     [[nodiscard]] double AverageFrameIntervalMs() const noexcept;
     [[nodiscard]] double MaximumFrameIntervalMs() const noexcept;
     [[nodiscard]] double LatestFrameAgeMs() const noexcept;
+    [[nodiscard]] double AverageCallbackFrameAgeMs() const noexcept;
+    [[nodiscard]] double MaximumCallbackFrameAgeMs() const noexcept;
     [[nodiscard]] UINT FrameWidth() const noexcept;
     [[nodiscard]] UINT FrameHeight() const noexcept;
     void GetLatestFrame(ID3D11ShaderResourceView** view) const noexcept;
