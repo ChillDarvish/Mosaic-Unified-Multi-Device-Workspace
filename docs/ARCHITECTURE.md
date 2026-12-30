@@ -85,9 +85,10 @@ A layout is a validated list of source placements, defined in `src/shared/layout
 
 - `source_id`
 - `x`, `y`, `width`, `height` as normalised values from 0.0 to 1.0
-- `fit_mode` (`contain`, `cover`, or `stretch`)
+- `fit_mode` (`contain` or `stretch` in the current implementation)
 - `z_order`
-- `region_id` to identify the placement separately from its source\n- optional `rotation` and `muted` fields for later use
+- `region_id` to identify the placement separately from its source
+- optional `rotation` and `muted` fields are future extensions, not implemented yet
 
 Normalised coordinates make layouts independent of the TV's exact resolution. The renderer sorts regions by z-order, converts normalised bounds to output pixels, and applies the requested fit mode. The initial built-in layout is asymmetric; runtime editing and layout serialisation are not implemented yet.
 
