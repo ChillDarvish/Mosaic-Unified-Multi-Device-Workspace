@@ -1,4 +1,5 @@
 #include "d3d11_renderer.h"
+#include "windows_graphics_capture.h"
 
 #include <windows.h>
 
@@ -14,6 +15,7 @@ namespace
     struct Monitor
     {
         RECT bounds{};
+        HMONITOR handle = nullptr;
         std::wstring deviceName;
         bool primary = false;
     };
@@ -21,6 +23,7 @@ namespace
     struct ApplicationState
     {
         D3D11Renderer renderer;
+        WindowsGraphicsCapture capture;
         bool rendererReady = false;
     };
 
@@ -37,6 +40,7 @@ namespace
 
         Monitor entry;
         entry.bounds = information.rcMonitor;
+        entry.handle = monitor;
         entry.deviceName = information.szDevice;
         entry.primary = (information.dwFlags & MONITORINFOF_PRIMARY) != 0;
         monitors->push_back(entry);
@@ -294,7 +298,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
 
     state.rendererReady = true;
 
+    if (!state.capture.Start(window, targetMonitor.handle, state.renderer.GetDevice(), error))
+    {
+        MessageBoxW(window, error.c_str(),
+            L"Mosaic - Desktop capture failed", MB_OK | MB_ICONERROR);
+        DestroyWindow(window);
+        return 1;
+    }
+
     MSG message{};
+    std::uint64_t lastDisplayedFrameCount = 0;
+    ULONGLONG lastTitleUpdate = 0;
     for (;;)
     {
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
@@ -315,5 +329,21 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         }
 
         state.renderer.Render();
+
+        const ULONGLONG now = GetTickCount64();
+        if (now - lastTitleUpdate >= 1000)
+        {
+            const std::uint64_t frameCount = state.capture.FramesReceived();
+            if (frameCount != lastDisplayedFrameCount)
+            {
+                const std::wstring title = L"Mosaic Host - capturing "
+                    + std::to_wstring(state.capture.FrameWidth()) + L"x"
+                    + std::to_wstring(state.capture.FrameHeight()) + L" ("
+                    + std::to_wstring(frameCount) + L" frames)";
+                SetWindowTextW(window, title.c_str());
+                lastDisplayedFrameCount = frameCount;
+            }
+            lastTitleUpdate = now;
+        }
     }
 }
