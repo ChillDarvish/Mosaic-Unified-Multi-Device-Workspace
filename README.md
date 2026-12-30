@@ -4,13 +4,13 @@
 
 Mosaic combines screens from independent computers into one configurable workspace on a single display. The first target is a Windows desktop connected to a TV, with a second Windows laptop sending its screen over the local network.
 
-> **Project status:** early native prototype. The repository now contains a Win32/Direct3D 11 test compositor; remote capture and streaming are not implemented yet.
+> **Project status:** early native prototype. The repository contains a Win32/Direct3D 11 test compositor with connected-display enumeration and target selection. Remote capture and streaming are not implemented yet.
 
 ## First usable milestone
 
 Mosaic should be able to:
 
-1. Run as a borderless full-screen application on the TV connected to the Host PC.
+1. Run as a borderless full-screen application on a selected display (such as the TV connected to the Host PC).
 2. Receive a live screen stream from another computer on the same local network.
 3. Place that stream and a local Host-screen source into separate, resizable regions.
 4. Keep the composite stable for at least 10 minutes at the TV's selected output resolution.
@@ -19,9 +19,27 @@ The first usable version is view-only. Remote keyboard/mouse control, audio rout
 
 ## Current prototype
 
-The Host currently creates a Win32 window, initialises a Direct3D 11 device and swap chain, and renders three coloured test regions in an asymmetric layout. It is intended to validate the output and rendering foundation before screen capture and networking are introduced.
+The Host creates a Win32 window, initialises a Direct3D 11 device and swap chain, and renders three coloured test regions in an asymmetric layout. It can enumerate connected displays and open its window on a selected monitor. It does not yet capture a real desktop or receive a remote stream.
 
-Run in a normal window by default. Pass `--fullscreen` to use a borderless window covering the **primary monitor**. Set the TV as the Windows primary display before using that option if the TV is the intended output.
+Run in a normal window by default:
+
+~~~powershell
+.\build\Debug\mosaic-host.exe
+~~~
+
+List connected displays:
+
+~~~powershell
+.\build\Debug\mosaic-host.exe --list-displays
+~~~
+
+The display list uses zero-based indices. Select a display and cover it with a borderless window:
+
+~~~powershell
+.\build\Debug\mosaic-host.exe --fullscreen --display 1
+~~~
+
+Replace 1 with the index shown for your TV. If --display is omitted, Mosaic uses the primary display. Press **Escape** to exit.
 
 ## Initial architecture
 
@@ -49,14 +67,15 @@ Requirements:
 Configure and build from a Developer PowerShell or a terminal where the Visual Studio C++ build tools are available:
 
 ~~~powershell
-cmake -S . -B build -A x64
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ~~~
 
-Run the resulting executable from the corresponding configuration directory. To open the borderless window on the primary monitor:
+Run the resulting executable from the corresponding configuration directory. To list displays or use a selected display:
 
 ~~~powershell
-.\build\Release\mosaic-host.exe --fullscreen
+.\build\Release\mosaic-host.exe --list-displays
+.\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
 The repository includes a Windows GitHub Actions build workflow. A successful CI build is a compilation check; the rendering behaviour still needs to be tested on the actual Host PC and TV.
