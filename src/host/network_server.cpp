@@ -32,7 +32,6 @@ bool HostNetworkServer::Start(std::uint16_t port, std::string& error)
         error = "The Mosaic Host network server is already running.";
         return false;
     }
-
     if (!listener_.Listen(port, error))
         return false;
 
@@ -46,8 +45,11 @@ bool HostNetworkServer::Start(std::uint16_t port, std::string& error)
 void HostNetworkServer::Stop() noexcept
 {
     stopping_.store(true);
+    // Run polls with short timeouts; it owns each accepted connection and
+    // exits without cross-thread socket closure.
     if (worker_.joinable())
         worker_.join();
+    listener_.Close();
     connected_.store(false);
     port_ = 0;
 }
@@ -68,16 +70,18 @@ void HostNetworkServer::Run()
     {
         if (!listener_.WaitReadable(100))
             continue;
+
         std::string error;
         auto incoming = listener_.Accept(error);
         if (!incoming.IsOpen())
         {
             if (!stopping_.load())
-                std::cerr << "Mosaic Host accept failed: " << error << '\n';
-            return;
+                std::cerr << "Mosaic Host accept failed: " << error << '\\n';
+            continue;
         }
 
-        if (!incoming.WaitReadable(5000))
+        // Do not let a client that connects and sends nothing stall shutdown.
+        if (!incoming.WaitReadable(5000) || stopping_.load())
             continue;
 
         mosaic::protocol::PacketHeader header{};
@@ -88,7 +92,7 @@ void HostNetworkServer::Run()
             || !std::equal(payload.begin(), payload.end(), kAgentHello.begin()))
         {
             std::cerr << "Rejected a client with an invalid Mosaic Agent handshake. "
-                      << error << '\n';
+                      << error << '\\n';
             continue;
         }
 
@@ -98,52 +102,36 @@ void HostNetworkServer::Run()
         };
         if (!incoming.SendPacket(welcome, kHostWelcome, error))
         {
-            std::cerr << "Could not send Mosaic Welcome: " << error << '\n';
+            std::cerr << "Could not send Mosaic Welcome: " << error << '\\n';
             continue;
         }
 
-        {
-            std::lock_guard lock(connectionMutex_);
-            connection_ = std::move(incoming);
-        }
         connected_.store(true);
-        std::cout << "Mosaic Agent connected.\n";
-
-        while (!stopping_.load())
+        std::cout << "Mosaic Agent connected.\\n";
+        while (!stopping_.load() && incoming.IsOpen())
         {
+            if (!incoming.WaitReadable(100))
+                continue;
+
             mosaic::protocol::PacketHeader received{};
             std::vector<std::byte> body;
-            bool receivedPacket = false;
-            {
-                // ReceivePacket blocks, so Stop closes this socket under the same
-                // mutex to interrupt the read during application shutdown.
-                std::lock_guard lock(connectionMutex_);
-                if (!connection_.IsOpen())
-                    break;
-                receivedPacket = connection_.ReceivePacket(received, body, error);
-            }
-            if (!receivedPacket)
+            if (!incoming.ReceivePacket(received, body, error))
                 break;
 
             if (received.type == mosaic::protocol::MessageType::Goodbye)
                 break;
-
             if (received.type == mosaic::protocol::MessageType::Ping)
             {
                 mosaic::protocol::PacketHeader pong{
                     mosaic::protocol::MessageType::Pong, 0, received.sequence, 0
                 };
-                std::lock_guard lock(connectionMutex_);
-                if (!connection_.SendPacket(pong, {}, error))
+                if (!incoming.SendPacket(pong, {}, error))
                     break;
             }
         }
 
-        {
-            std::lock_guard lock(connectionMutex_);
-            connection_.Close();
-        }
+        incoming.Close();
         connected_.store(false);
-        std::cout << "Mosaic Agent disconnected.\n";
+        std::cout << "Mosaic Agent disconnected.\\n";
     }
 }
