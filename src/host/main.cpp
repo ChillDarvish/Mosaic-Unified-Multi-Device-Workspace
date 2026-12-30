@@ -8,6 +8,7 @@
 #include <wrl/client.h>
 
 #include <cwchar>
+#include <algorithm>
 #include <cstdlib>
 #include <cstdint>
 #include <limits>
@@ -119,6 +120,18 @@ namespace
         case WM_HOTKEY:
             if (wParam == 1)
             {
+                if (state != nullptr && state->remoteControl && state->networkServer != nullptr)
+                {
+                    for (const std::uint16_t key : { static_cast<std::uint16_t>(VK_CONTROL), static_cast<std::uint16_t>(VK_MENU) })
+                    {
+                        mosaic::protocol::InputEvent release{};
+                        release.kind = mosaic::protocol::InputKind::Key;
+                        release.action = mosaic::protocol::InputAction::Up;
+                        release.code = key;
+                        state->networkServer->QueueInputEvent(release);
+                    }
+                    state->remoteControl = false;
+                }
                 // Ctrl+Alt+M is a system-wide escape hatch: minimise Mosaic
                 // to expose the real Host desktop, then press it again to return.
                 if (IsIconic(window))
@@ -197,9 +210,10 @@ namespace
                 if (message == WM_MOUSEWHEEL) ScreenToClient(window, &point);
                 const bool inside = point.x >= left && point.x < left + regionWidth
                     && point.y >= top && point.y < top + regionHeight;
+                const bool captured = GetCapture() == window;
                 if (message == WM_MOUSEMOVE)
                 {
-                    if (inside)
+                    if (inside || captured)
                     {
                         mosaic::protocol::InputEvent event{};
                         event.kind = mosaic::protocol::InputKind::MouseMove;
@@ -209,7 +223,8 @@ namespace
                     }
                     return 0;
                 }
-                if (message == WM_MOUSEWHEEL || inside)
+                if (message == WM_MOUSEWHEEL || inside || (captured
+                    && (message == WM_LBUTTONUP || message == WM_RBUTTONUP || message == WM_MBUTTONUP)))
                 {
                     mosaic::protocol::InputEvent event{};
                     if (message == WM_MOUSEWHEEL)
@@ -228,9 +243,13 @@ namespace
                         event.y = static_cast<std::uint16_t>(std::clamp((point.y - top) / regionHeight, 0.0f, 1.0f) * 65535.0f);
                     }
                     state->networkServer->QueueInputEvent(event);
+                    if (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN)
+                        SetCapture(window);
+                    if (message == WM_LBUTTONUP || message == WM_RBUTTONUP || message == WM_MBUTTONUP)
+                        ReleaseCapture();
                     return 0;
                 }
-                state->remoteControl = false;
+                if (!inside && !captured) state->remoteControl = false;
             }
             break;
 
