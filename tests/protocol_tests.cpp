@@ -87,6 +87,77 @@ int main()
         std::span<const std::byte>(encoded.data(), kHeaderSize - 1), decoded),
         "reject a truncated header");
 
+    HelloPayload hello{};
+    hello.deviceId[0] = std::byte{0xA1};
+    hello.sourceWidth = 1920;
+    hello.sourceHeight = 1080;
+    hello.maximumFramesPerSecond = 60;
+    hello.supportedCodecs = kCodecH264 | kCodecHevc;
+
+    EncodedHelloPayload helloBytes{};
+    Check(EncodeHelloPayload(hello, helloBytes), "encode a valid Hello payload");
+    HelloPayload decodedHello{};
+    Check(DecodeHelloPayload(helloBytes, decodedHello), "decode a valid Hello payload");
+    Check(decodedHello.deviceId == hello.deviceId, "preserve the device identity");
+    Check(decodedHello.sourceWidth == hello.sourceWidth
+        && decodedHello.sourceHeight == hello.sourceHeight,
+        "preserve source dimensions");
+    Check(decodedHello.supportedCodecs == hello.supportedCodecs,
+        "preserve supported codec flags");
+
+    auto invalidHelloBytes = helloBytes;
+    invalidHelloBytes[16] = std::byte{0x00};
+    invalidHelloBytes[17] = std::byte{0x00};
+    invalidHelloBytes[18] = std::byte{0x00};
+    invalidHelloBytes[19] = std::byte{0x00};
+    Check(!DecodeHelloPayload(invalidHelloBytes, decodedHello),
+        "reject Hello payloads with zero dimensions");
+    Check(!DecodeHelloPayload(
+        std::span<const std::byte>(helloBytes.data(), helloBytes.size() - 1), decodedHello),
+        "reject truncated Hello payloads");
+
+    WelcomePayload welcome{0x1020304050607080ull, VideoCodec::H264, 1920, 1080, 60};
+    EncodedWelcomePayload welcomeBytes{};
+    Check(EncodeWelcomePayload(welcome, welcomeBytes), "encode a valid Welcome payload");
+    WelcomePayload decodedWelcome{};
+    Check(DecodeWelcomePayload(welcomeBytes, decodedWelcome), "decode a valid Welcome payload");
+    Check(decodedWelcome.streamId == welcome.streamId, "preserve the stream identifier");
+    Check(decodedWelcome.codec == welcome.codec
+        && decodedWelcome.width == welcome.width
+        && decodedWelcome.height == welcome.height
+        && decodedWelcome.framesPerSecond == welcome.framesPerSecond,
+        "preserve negotiated stream parameters");
+
+    auto invalidWelcomeBytes = welcomeBytes;
+    invalidWelcomeBytes[8] = std::byte{0x00};
+    invalidWelcomeBytes[9] = std::byte{0x63};
+    Check(!DecodeWelcomePayload(invalidWelcomeBytes, decodedWelcome),
+        "reject unsupported negotiated codecs");
+
+    VideoFramePrefix framePrefix{welcome.streamId, true};
+    EncodedVideoFramePrefix framePrefixBytes{};
+    Check(EncodeVideoFramePrefix(framePrefix, framePrefixBytes),
+        "encode a video frame prefix");
+    std::array<std::byte, kVideoFramePrefixSize + 1> videoPayload{};
+    for (std::size_t i = 0; i < framePrefixBytes.size(); ++i)
+        videoPayload[i] = framePrefixBytes[i];
+    videoPayload.back() = std::byte{0x65}; // Non-empty access-unit payload.
+    VideoFramePrefix decodedPrefix{};
+    Check(DecodeVideoFramePrefix(videoPayload, decodedPrefix),
+        "decode video frame metadata");
+    Check(decodedPrefix.streamId == framePrefix.streamId && decodedPrefix.keyFrame,
+        "preserve video stream ID and key-frame flag");
+
+    auto invalidVideoPayload = videoPayload;
+    invalidVideoPayload[8] = std::byte{0x00};
+    invalidVideoPayload[9] = std::byte{0x02};
+    Check(!DecodeVideoFramePrefix(invalidVideoPayload, decodedPrefix),
+        "reject unknown video frame flags");
+    Check(!DecodeVideoFramePrefix(
+        std::span<const std::byte>(videoPayload.data(), kVideoFramePrefixSize),
+        decodedPrefix),
+        "reject video frames without an access unit");
+
     if (failures != 0)
     {
         std::cerr << failures << " protocol test(s) failed.\n";
