@@ -63,11 +63,11 @@ The protocol should describe:
 - Connection health and capability negotiation.
 - Future input-routing and audio messages (not implemented in the first milestone).
 
-Keep the protocol independent of the UI and renderer. The initial transport is a local-network prototype; it must not be exposed to the public internet. Authenticated pairing and encrypted transport are required before a general release.
+Keep the protocol independent of the UI and renderer. The current implementation establishes only a versioned, length-prefixed packet header; payload schemas, sockets, pairing, and authentication remain unimplemented. The first transport prototype must be restricted to a trusted local network. Authenticated pairing and encrypted transport are required before a general release.
 
 ## Capture and rendering
 
-The first committed Host prototype now opens a Win32 window, creates a Direct3D 11 device and swap chain, and draws three coloured test regions. It does not yet capture a real desktop or receive a remote stream.
+The current Host opens a Win32 window, creates a Direct3D 11 device, captures the selected monitor with Windows Graphics Capture, and samples the newest captured frame as a GPU texture in the compositor. The two remote regions remain placeholders. A versioned wire header is implemented and tested, but no Agent connection or remote video stream exists yet.
 
 The preferred eventual frame path is GPU-resident where possible:
 
