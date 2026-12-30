@@ -49,6 +49,7 @@ namespace mosaic::protocol
 
     enum class VideoCodec : std::uint16_t
     {
+        None = 0,
         H264 = 1,
         Hevc = 2
     };
