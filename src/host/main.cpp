@@ -449,6 +449,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             if (message.message == WM_QUIT)
             {
                 networkServer.Stop();
+                remoteFrame.Reset();
+                wicFactory.Reset();
                 if (SUCCEEDED(comResult)) CoUninitialize();
                 return static_cast<int>(message.wParam);
             }
