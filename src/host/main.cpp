@@ -373,11 +373,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             title.precision(1);
             title << L"Mosaic | " << state.capture.FrameWidth() << L"x"
                 << state.capture.FrameHeight() << L" | Capture " << framesThisSecond
-                << L" FPS | callback avg/max "
+                << L" FPS (last 1s) | callback avg/max "
                 << state.capture.AverageCallbackMs() << L"/"
-                << state.capture.MaximumCallbackMs() << L" ms | frame interval "
-                << state.capture.AverageFrameIntervalMs() << L" ms | render+present avg/max "
-                << renderAverageMs << L"/" << renderMaximumMs << L" ms";
+                << state.capture.MaximumCallbackMs() << L" ms (session) | frame interval "
+                << state.capture.AverageFrameIntervalMs() << L" ms (session avg) | render+present avg/max "
+                << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s)";
             SetWindowTextW(window, title.str().c_str());
 
             lastDisplayedFrameCount = frameCount;
