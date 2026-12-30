@@ -429,11 +429,25 @@ int main(int argc, char** argv)
                 std::cerr << "Host connection lost: " << error << '\n';
                 break;
             }
-            mosaic::protocol::PacketHeader pong{};
-            payload.clear();
-            if (!connection.ReceivePacket(pong, payload, error)
-                || pong.type != mosaic::protocol::MessageType::Pong)
+            bool receivedPong = false;
+            const auto pongDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (!receivedPong && std::chrono::steady_clock::now() < pongDeadline)
             {
+                if (!connection.WaitReadable(100)) continue;
+                mosaic::protocol::PacketHeader incomingHeader{};
+                std::vector<std::byte> incomingPayload;
+                if (!connection.ReceivePacket(incomingHeader, incomingPayload, error)) break;
+                if (incomingHeader.type == mosaic::protocol::MessageType::Pong)
+                    receivedPong = true;
+                else if (incomingHeader.type == mosaic::protocol::MessageType::InputEvent)
+                {
+                    if (!ApplyRemoteInput(incomingPayload, error)) break;
+                }
+                else { error = "Host sent an unexpected message during heartbeat."; break; }
+            }
+            if (!receivedPong)
+            {
+                if (error.empty()) error = "Timed out waiting for Host heartbeat response.";
                 std::cerr << "Host heartbeat failed: " << error << '\n';
                 break;
             }
