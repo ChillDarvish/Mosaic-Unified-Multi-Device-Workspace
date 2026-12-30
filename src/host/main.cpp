@@ -334,6 +334,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
 
     MSG message{};
     std::uint64_t lastDisplayedFrameCount = 0;
+    std::uint64_t lastAgedFrameNumber = 0;
     ULONGLONG lastTitleUpdate = 0;
     LARGE_INTEGER qpcFrequency{};
     QueryPerformanceFrequency(&qpcFrequency);
@@ -368,18 +369,37 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             continue;
 
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> latestFrame;
-        state.capture.GetLatestFrame(latestFrame.GetAddressOf());
+        std::uint64_t latestFrameNumber = 0;
+        std::int64_t latestFrameSystemTime = 0;
+        state.capture.GetLatestFrame(latestFrame.GetAddressOf(),
+            &latestFrameNumber, &latestFrameSystemTime);
 
         LARGE_INTEGER renderStart{};
         LARGE_INTEGER renderEnd{};
         QueryPerformanceCounter(&renderStart);
-        const double frameAgeMs = state.capture.LatestFrameAgeMs();
-        if (frameAgeMs >= 0.0)
+
+        // Sample age only when a new capture frame is first consumed. Repeatedly
+        // measuring the same held frame would turn an idle desktop into a fake
+        // "latency spike" even though no newer source image exists.
+        if (latestFrameNumber != 0 && latestFrameNumber != lastAgedFrameNumber
+            && latestFrameSystemTime > 0 && qpcFrequency.QuadPart > 0)
         {
-            frameAgeMsTotal += frameAgeMs;
-            ++frameAgeSampleCount;
-            if (frameAgeMs > frameAgeMsMaximum) frameAgeMsMaximum = frameAgeMs;
+            const double now100ns =
+                static_cast<double>(renderStart.QuadPart) * 10000000.0
+                / static_cast<double>(qpcFrequency.QuadPart);
+            const double age100ns = now100ns
+                - static_cast<double>(latestFrameSystemTime);
+            if (age100ns >= 0.0)
+            {
+                const double frameAgeMs = age100ns / 10000.0;
+                frameAgeMsTotal += frameAgeMs;
+                ++frameAgeSampleCount;
+                if (frameAgeMs > frameAgeMsMaximum)
+                    frameAgeMsMaximum = frameAgeMs;
+            }
+            lastAgedFrameNumber = latestFrameNumber;
         }
+
         state.renderer.Render(latestFrame.Get(), singleSource);
         QueryPerformanceCounter(&renderEnd);
         if (renderEnd.QuadPart >= renderStart.QuadPart)
@@ -417,7 +437,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
                 << state.capture.AverageCallbackFrameAgeMs() << L"/"
                 << state.capture.MaximumCallbackFrameAgeMs() << L" ms (session) | frame age DWM->render avg/max "
                 << (frameAgeSampleCount == 0 ? 0.0 : frameAgeMsTotal / static_cast<double>(frameAgeSampleCount))
-                << L"/" << frameAgeMsMaximum << L" ms (last 1s) | render+present avg/max "
+                << L"/" << frameAgeMsMaximum << L" ms (new frames, last 1s) | render+present avg/max "
                 << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s)";
             SetWindowTextW(window, title.str().c_str());
 
