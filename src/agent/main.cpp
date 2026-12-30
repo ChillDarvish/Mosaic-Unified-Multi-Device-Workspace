@@ -210,7 +210,8 @@ namespace
                 rowBytes);
         context->Unmap(staging.Get(), 0);
         return EncodeJpeg(factory, width, height, pixels, jpeg, error);
-    }}
+    }
+}
 
 int main(int argc, char** argv)
 {
