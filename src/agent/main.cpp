@@ -163,6 +163,56 @@ namespace
         return true;
     }
 
+    bool ApplyRemoteInput(std::span<const std::byte> payload, std::string& error)
+    {
+        mosaic::protocol::InputEvent event{};
+        if (!mosaic::protocol::DecodeInputEvent(payload, event))
+        {
+            error = "Host sent a malformed remote-input event.";
+            return false;
+        }
+        INPUT input{};
+        input.type = INPUT_MOUSE;
+        switch (event.kind)
+        {
+        case mosaic::protocol::InputKind::MouseMove:
+        {
+            const int width = GetSystemMetrics(SM_CXSCREEN);
+            const int height = GetSystemMetrics(SM_CYSCREEN);
+            if (width <= 0 || height <= 0) return false;
+            const int x = static_cast<int>((static_cast<std::uint64_t>(event.x) * (width - 1) + 32767) / 65535);
+            const int y = static_cast<int>((static_cast<std::uint64_t>(event.y) * (height - 1) + 32767) / 65535);
+            SetCursorPos(x, y);
+            return true;
+        }
+        case mosaic::protocol::InputKind::MouseButton:
+            switch (event.code)
+            {
+            case 1: input.mi.dwFlags = event.action == mosaic::protocol::InputAction::Down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP; break;
+            case 2: input.mi.dwFlags = event.action == mosaic::protocol::InputAction::Down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP; break;
+            case 3: input.mi.dwFlags = event.action == mosaic::protocol::InputAction::Down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP; break;
+            default: return false;
+            }
+            break;
+        case mosaic::protocol::InputKind::MouseWheel:
+            input.mi.dwFlags = MOUSEEVENTF_WHEEL;
+            input.mi.mouseData = static_cast<DWORD>(event.value);
+            break;
+        case mosaic::protocol::InputKind::Key:
+            input.type = INPUT_KEYBOARD;
+            input.ki.wVk = event.code;
+            input.ki.dwFlags = event.action == mosaic::protocol::InputAction::Up ? KEYEVENTF_KEYUP : 0;
+            break;
+        default: return false;
+        }
+        if (SendInput(1, &input, sizeof(INPUT)) != 1)
+        {
+            error = "Windows rejected a remote-input event (SendInput failed).";
+            return false;
+        }
+        return true;
+    }
+
     bool CaptureAndEncode(WindowsGraphicsCapture& capture, ID3D11Device* device,
         ID3D11DeviceContext* context, IWICImagingFactory* factory,
         ComPtr<ID3D11Texture2D>& staging, std::vector<BYTE>& pixels,
@@ -304,6 +354,24 @@ int main(int argc, char** argv)
 
     while (connection.IsOpen())
     {
+        // Host-to-Agent input is full-duplex with the video stream. Poll it
+        // between capture iterations so mouse motion remains responsive.
+        while (connection.WaitReadable(0))
+        {
+            mosaic::protocol::PacketHeader incomingHeader{};
+            std::vector<std::byte> incomingPayload;
+            if (!connection.ReceivePacket(incomingHeader, incomingPayload, error)) break;
+            if (incomingHeader.type == mosaic::protocol::MessageType::InputEvent)
+            {
+                if (!ApplyRemoteInput(incomingPayload, error)) break;
+            }
+            else if (incomingHeader.type != mosaic::protocol::MessageType::Pong)
+            {
+                error = "Host sent an unexpected message type.";
+                break;
+            }
+        }
+        if (!error.empty()) break;
         auto now = std::chrono::steady_clock::now();
         if (now >= nextFrame)
         {
