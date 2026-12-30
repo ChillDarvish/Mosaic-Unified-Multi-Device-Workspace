@@ -161,7 +161,7 @@ bool WindowsGraphicsCapture::Start(
         impl_->framePool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(
             winrtDevice,
             dx::DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
+            1,
             itemSize);
 
         impl_->frameArrivedToken = impl_->framePool.FrameArrived(
@@ -172,17 +172,11 @@ bool WindowsGraphicsCapture::Start(
                 QueryPerformanceCounter(&callbackStart);
                 try
                 {
-                    // If capture processing ever falls behind, discard stale queued
-                    // frames and process only the newest available frame. A live
-                    // desktop preview should favour freshness over displaying every
-                    // intermediate frame.
+                    // Keep only one frame in the pool. Taking exactly one frame
+                    // avoids retaining an older frame while trying to drain a queue;
+                    // the live preview prioritises freshness over preserving every frame.
                     auto frame = sender.TryGetNextFrame();
                     if (!frame) return;
-
-                    while (auto newerFrame = sender.TryGetNextFrame())
-                    {
-                        frame = std::move(newerFrame);
-                    }
 
                     // Use the capture frame's own timestamp, not callback arrival time.
                     // This measures when Windows produced the frame, independent of
