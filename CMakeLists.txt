@@ -95,6 +95,9 @@ if(BUILD_TESTING)
         src/host/remote_server.cpp
     )
     target_compile_features(mosaic-remote-server-tests PRIVATE cxx_std_20)
+    target_include_directories(mosaic-remote-server-tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/host
+    )
     target_compile_definitions(mosaic-remote-server-tests PRIVATE
         WIN32_LEAN_AND_MEAN
         NOMINMAX
