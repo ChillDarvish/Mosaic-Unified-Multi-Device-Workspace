@@ -19,6 +19,14 @@ target_include_directories(mosaic-shared PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shared
 )
 target_link_libraries(mosaic-shared PUBLIC ws2_32)
+target_compile_definitions(mosaic-shared PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    UNICODE
+    _UNICODE
+    WINVER=0x0A00
+    _WIN32_WINNT=0x0A00
+)
 
 add_executable(mosaic-host WIN32
     src/host/main.cpp
