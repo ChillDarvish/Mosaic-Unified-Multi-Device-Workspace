@@ -10,6 +10,7 @@ include(CTest)
 
 add_library(mosaic-shared STATIC
     src/shared/protocol.cpp
+    src/shared/layout.cpp
 )
 
 target_compile_features(mosaic-shared PUBLIC cxx_std_20)
@@ -49,6 +50,13 @@ if(BUILD_TESTING)
     target_compile_features(mosaic-protocol-tests PRIVATE cxx_std_20)
     target_link_libraries(mosaic-protocol-tests PRIVATE mosaic-shared)
     add_test(NAME mosaic-protocol-tests COMMAND mosaic-protocol-tests)
+
+    add_executable(mosaic-layout-tests
+        tests/layout_tests.cpp
+    )
+    target_compile_features(mosaic-layout-tests PRIVATE cxx_std_20)
+    target_link_libraries(mosaic-layout-tests PRIVATE mosaic-shared)
+    add_test(NAME mosaic-layout-tests COMMAND mosaic-layout-tests)
 endif()
 
 if(MSVC)
@@ -62,11 +70,13 @@ if(MSVC)
     endforeach()
 
     if(BUILD_TESTING)
-        target_compile_options(mosaic-protocol-tests PRIVATE
-            /W4
-            /permissive-
-            /EHsc
-            /Zc:preprocessor
-        )
+        foreach(target mosaic-protocol-tests mosaic-layout-tests)
+            target_compile_options(${target} PRIVATE
+                /W4
+                /permissive-
+                /EHsc
+                /Zc:preprocessor
+            )
+        endforeach()
     endif()
 endif()
