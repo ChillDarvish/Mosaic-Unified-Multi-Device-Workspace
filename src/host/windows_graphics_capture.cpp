@@ -145,8 +145,18 @@ bool WindowsGraphicsCapture::Start(
             {
                 try
                 {
+                    // If capture processing ever falls behind, discard stale queued
+                    // frames and process only the newest available frame. A live
+                    // desktop preview should favour freshness over displaying every
+                    // intermediate frame.
                     auto frame = sender.TryGetNextFrame();
-                    if (frame)
+                    if (!frame) return;
+
+                    while (auto newerFrame = sender.TryGetNextFrame())
+                    {
+                        frame = std::move(newerFrame);
+                    }
+
                     {
                         const auto size = frame.ContentSize();
                         const UINT width = static_cast<UINT>(size.Width);
