@@ -1,5 +1,6 @@
 #include "network_server.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <iostream>
@@ -45,11 +46,6 @@ bool HostNetworkServer::Start(std::uint16_t port, std::string& error)
 void HostNetworkServer::Stop() noexcept
 {
     stopping_.store(true);
-    listener_.Close();
-    {
-        std::lock_guard lock(connectionMutex_);
-        connection_.Close();
-    }
     if (worker_.joinable())
         worker_.join();
     connected_.store(false);
@@ -70,6 +66,8 @@ void HostNetworkServer::Run()
 {
     while (!stopping_.load())
     {
+        if (!listener_.WaitReadable(100))
+            continue;
         std::string error;
         auto incoming = listener_.Accept(error);
         if (!incoming.IsOpen())
@@ -78,6 +76,9 @@ void HostNetworkServer::Run()
                 std::cerr << "Mosaic Host accept failed: " << error << '\n';
             return;
         }
+
+        if (!incoming.WaitReadable(5000))
+            continue;
 
         mosaic::protocol::PacketHeader header{};
         std::vector<std::byte> payload;
