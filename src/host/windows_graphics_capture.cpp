@@ -175,17 +175,11 @@ void WindowsGraphicsCapture::Stop() noexcept
             impl_->frameArrivedToken = {};
         }
 
-        if (impl_->session)
-        {
-            impl_->session.Close();
-            impl_->session = nullptr;
-        }
-
-        if (impl_->framePool)
-        {
-            impl_->framePool.Close();
-            impl_->framePool = nullptr;
-        }
+        // Releasing the projected WinRT references tears down the session and
+        // frame pool. Calling IClosable::Close() here triggers an MSVC/CppWinRT
+        // C3779 issue with the Windows SDK projection used by the CI image.
+        impl_->session = nullptr;
+        impl_->framePool = nullptr;
     }
     catch (...)
     {
