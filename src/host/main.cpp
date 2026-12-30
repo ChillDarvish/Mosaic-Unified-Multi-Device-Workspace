@@ -5,6 +5,7 @@
 
 #include <cwchar>
 #include <cstdlib>
+#include <cstdint>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -309,6 +310,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
     MSG message{};
     std::uint64_t lastDisplayedFrameCount = 0;
     ULONGLONG lastTitleUpdate = 0;
+    LARGE_INTEGER qpcFrequency{};
+    QueryPerformanceFrequency(&qpcFrequency);
+    std::uint64_t renderTicksTotal = 0;
+    std::uint64_t renderCount = 0;
+    std::uint64_t renderTicksMaximum = 0;
     for (;;)
     {
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
@@ -330,21 +336,48 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
 
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> latestFrame;
         state.capture.GetLatestFrame(latestFrame.GetAddressOf());
+
+        LARGE_INTEGER renderStart{};
+        LARGE_INTEGER renderEnd{};
+        QueryPerformanceCounter(&renderStart);
         state.renderer.Render(latestFrame.Get());
+        QueryPerformanceCounter(&renderEnd);
+        if (renderEnd.QuadPart >= renderStart.QuadPart)
+        {
+            const auto elapsed = static_cast<std::uint64_t>(renderEnd.QuadPart - renderStart.QuadPart);
+            renderTicksTotal += elapsed;
+            ++renderCount;
+            if (elapsed > renderTicksMaximum) renderTicksMaximum = elapsed;
+        }
 
         const ULONGLONG now = GetTickCount64();
         if (now - lastTitleUpdate >= 1000)
         {
             const std::uint64_t frameCount = state.capture.FramesReceived();
-            if (frameCount != lastDisplayedFrameCount)
-            {
-                const std::wstring title = L"Mosaic Host - capturing "
-                    + std::to_wstring(state.capture.FrameWidth()) + L"x"
-                    + std::to_wstring(state.capture.FrameHeight()) + L" ("
-                    + std::to_wstring(frameCount) + L" frames)";
-                SetWindowTextW(window, title.c_str());
-                lastDisplayedFrameCount = frameCount;
-            }
+            const auto framesThisSecond = frameCount - lastDisplayedFrameCount;
+            const double frequency = static_cast<double>(qpcFrequency.QuadPart);
+            const double renderAverageMs = renderCount == 0 || frequency <= 0.0 ? 0.0
+                : static_cast<double>(renderTicksTotal) * 1000.0
+                    / (frequency * static_cast<double>(renderCount));
+            const double renderMaximumMs = frequency <= 0.0 ? 0.0
+                : static_cast<double>(renderTicksMaximum) * 1000.0 / frequency;
+
+            std::wostringstream title;
+            title.setf(std::ios::fixed);
+            title.precision(1);
+            title << L"Mosaic | " << state.capture.FrameWidth() << L"x"
+                << state.capture.FrameHeight() << L" | Capture " << framesThisSecond
+                << L" FPS | callback avg/max "
+                << state.capture.AverageCallbackMs() << L"/"
+                << state.capture.MaximumCallbackMs() << L" ms | frame interval "
+                << state.capture.AverageFrameIntervalMs() << L" ms | render+present avg/max "
+                << renderAverageMs << L"/" << renderMaximumMs << L" ms";
+            SetWindowTextW(window, title.str().c_str());
+
+            lastDisplayedFrameCount = frameCount;
+            renderTicksTotal = 0;
+            renderCount = 0;
+            renderTicksMaximum = 0;
             lastTitleUpdate = now;
         }
     }
