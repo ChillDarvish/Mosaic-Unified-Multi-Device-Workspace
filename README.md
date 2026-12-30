@@ -4,64 +4,64 @@
 
 Mosaic combines screens from independent computers into one configurable workspace on a single display. The first target is a Windows desktop connected to a TV, with a second Windows laptop sending its screen over the local network.
 
-> **Project status:** early native prototype. The Host captures its selected display with Windows Graphics Capture and composites it with placeholder regions using Direct3D 11. A versioned Host/Agent wire header is defined and tested; Agent capture, encoding, transport, and decoding are not implemented yet.
+> **Project status:** end-to-end remote MJPEG prototype. The Host captures its local display, receives an Agent's primary-display stream over TCP, decodes JPEG frames, and composites the remote feed into the `remote-laptop` layout region. This is an early prototype, not a production-ready low-latency streaming system.
 
-## First usable milestone
+## Current capabilities
 
-Mosaic should be able to:
+- Full-screen or windowed Host output on a selected display.
+- Local Host display capture using Windows Graphics Capture.
+- Remote Agent primary-display capture using Windows Graphics Capture.
+- WIC software JPEG encoding on the Agent and MJPEG frame transport over TCP.
+- WIC JPEG decoding and Direct3D texture upload on the Host.
+- Remote feed composited into the default remote-laptop region.
+- One Agent connection at a time; target rate is approximately 10 frames per second.
 
-1. Run as a borderless full-screen application on a selected display (such as the TV connected to the Host PC).
-2. Receive a live screen stream from another computer on the same local network.
-3. Place that stream and a local Host-screen source into separate, resizable regions.
-4. Keep the composite stable for at least 10 minutes at the TV's selected output resolution.
+The current video path uses GPU-to-CPU readback and synchronous software JPEG encoding. CPU use, image quality, bandwidth, and end-to-end latency must be tested on the actual machines and network. Hardware H.264 and a bounded asynchronous pipeline are planned improvements.
 
 The first usable version is view-only. Remote keyboard/mouse control, audio routing, automatic device discovery, saved profiles, and multiple remote sources are later milestones.
 
-## Current prototype
+## Run Mosaic
 
-The Host creates a Win32 window and Direct3D 11 device, captures the selected display through Windows Graphics Capture, and renders the captured desktop in the large region of an asymmetric layout. The other two regions are placeholders. The flip-model swap chain uses a one-frame presentation queue. Regions are now defined by a validated, normalised layout model rather than renderer-owned coordinates. No remote stream is received yet.
+### 1. Start the Host on the PC connected to the TV
 
-Launch full-screen on the primary display by default:
-
-~~~powershell
-.\build\Debug\mosaic-host.exe
-~~~
-
-List connected displays:
+Allow `mosaic-host.exe` through Windows Firewall on your **private network** for TCP port **47832**. Then launch:
 
 ~~~powershell
-.\build\Debug\mosaic-host.exe --list-displays
+.\build\Release\mosaic-host.exe
 ~~~
 
-The display list uses zero-based indices. Select a display for the full-screen canvas:
+The Host listens for one Agent on TCP 47832. It uses the primary display by default. To list displays or select the TV:
 
 ~~~powershell
-.\build\Debug\mosaic-host.exe --fullscreen --display 1
+.\build\Release\mosaic-host.exe --list-displays
+.\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-Replace 1 with the index shown for your TV. If `--display` is omitted, Mosaic uses the primary display. Add `--windowed` to open a resizable preview instead. Press **Escape** to exit.
+Replace `1` with the TV's zero-based display index. Add `--windowed` for a resizable preview. Press **Escape** to exit.
 
-## Initial architecture
+### 2. Start the Agent on the laptop
 
-- **Mosaic Host:** runs on the PC connected to the TV; owns the full-screen output, layout, decoding, and composition.
-- **Mosaic Agent:** runs on each remote computer; captures its selected display/window and sends a compressed stream to the Host.
-- **Shared protocol:** defines versioned packet framing and message identifiers; payload schemas and pairing are still to come.
-- **Shared layout:** defines normalised region geometry and fit modes independently of the renderer.
-- **Renderer:** composes local and remote source textures into configurable rectangles.
+Find the Host PC's LAN IPv4 address, then run the Agent on the laptop:
 
-See [Architecture](docs/ARCHITECTURE.md), [Wire protocol](docs/PROTOCOL.md), [Roadmap](docs/ROADMAP.md), [Technical spikes](docs/TECHNICAL_SPIKES.md), and [Development setup](docs/DEV_SETUP.md).
+~~~powershell
+.\build\Release\mosaic-agent.exe 192.168.1.20
+~~~
 
-## Platform and technology direction
+Replace the example address with the Host PC's actual LAN address. The optional second argument overrides the port:
 
-The first implementation is Windows-first and native C++20, built with CMake and MSVC. The Host currently uses Direct3D 11 and Windows Graphics Capture. Desktop Duplication remains a benchmark candidate if capture cadence or latency proves inadequate. Media Foundation and FFmpeg remain candidates for H.264 encoding/decoding.
+~~~powershell
+.\build\Release\mosaic-agent.exe 192.168.1.20 47832
+~~~
 
-These are engineering decisions to validate, not claims that capture or streaming is already implemented. The transport and codec should be selected only after latency, quality, and stability tests on the actual desktop, laptop, and network.
+The Agent captures its primary display and streams MJPEG frames to the Host. The Host's `remote-laptop` region should then show the laptop feed.
+
+**Network security:** the current protocol has no authentication or encryption. Use it only on a trusted private LAN. Do not port-forward TCP 47832 or expose the Host listener to the public internet.
 
 ## Build
 
 Requirements:
 
-- Windows 10 or later, x64.
+- Windows 10 version 2004 or later, x64.
 - Visual Studio 2022 with the **Desktop development with C++** workload.
 - CMake 3.24 or later.
 
@@ -73,36 +73,43 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ~~~
 
-Run the resulting executable from the corresponding configuration directory. To list displays or use a selected display:
+The GitHub Actions workflow builds Debug and Release and uploads both `mosaic-host.exe` and `mosaic-agent.exe` as downloadable artifacts. A successful CI run confirms compilation and the existing protocol/layout/transport tests; actual capture, streaming quality, and rendering still need to be verified on the Host PC, laptop, and TV.
 
-~~~powershell
-.\build\Release\mosaic-host.exe --list-displays
-.\build\Release\mosaic-host.exe --fullscreen --display 1
-~~~
+## Architecture
 
-The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release and uploads each Host executable as a downloadable artifact. You can download the latest successful run's `mosaic-host-Release` artifact from the Actions tab without installing a compiler. CI builds Debug and Release and runs the protocol unit tests. A successful CI run is a compilation/test check; rendering and capture behaviour still need to be verified on the actual Host PC and TV.
+- **Mosaic Host:** owns local capture, TCP receiving, JPEG decoding, layout, and final composition.
+- **Mosaic Agent:** captures its primary display, encodes JPEG frames, and sends them to the Host.
+- **Shared protocol:** defines versioned packet framing, handshake, heartbeat, and VideoFrame metadata.
+- **Shared layout:** defines normalised region geometry and fit modes independently of the renderer.
+- **Renderer:** composes local and remote source textures into layout regions.
+
+See [Architecture](docs/ARCHITECTURE.md), [Wire protocol](docs/PROTOCOL.md), [Roadmap](docs/ROADMAP.md), [Technical spikes](docs/TECHNICAL_SPIKES.md), and [Development setup](docs/DEV_SETUP.md).
+
+## Technology
+
+The first implementation is Windows-first and native C++20, built with CMake and MSVC. The Host uses Direct3D 11 and Windows Graphics Capture. The Agent uses Windows Graphics Capture, Direct3D 11 readback, and Windows Imaging Component. The current transport is TCP over the local network.
+
+The next performance step is to replace synchronous CPU readback and software MJPEG with a bounded asynchronous pipeline and hardware H.264 where supported. That is a planned optimisation, not a current capability.
 
 ## Repository layout
 
 ~~~text
 src/
-  host/       Win32 Host window and Direct3D renderer
-  agent/      Remote screen-capture sender (planned)
-  shared/     Versioned Host/Agent wire protocol
-docs/
-  decisions/  Architecture decision records
-tests/        Protocol unit tests
-.github/
-  workflows/ Windows build validation
+  host/       Win32 Host, capture, TCP receiver, JPEG decoder and Direct3D renderer
+  agent/      Remote display capture, JPEG encoding and TCP sender
+  shared/     Versioned protocol, transport and layout
+docs/         Architecture, roadmap, setup and technical decisions
+tests/        Protocol, transport and layout tests
+.github/      Windows build workflow
 ~~~
 
 ## Development principles
 
-- Build the smallest end-to-end vertical slice before adding features.
+- Build and verify complete end-to-end vertical slices.
 - Prefer GPU-resident frames; avoid unnecessary GPU-to-CPU readbacks.
-- Keep capture, transport, decode, and composition behind interfaces so they can be benchmarked independently.
+- Keep capture, transport, decode, and composition separable for benchmarking.
 - Treat authenticated pairing and encrypted transport as requirements before any release beyond a trusted-LAN prototype.
-- Measure end-to-end latency, dropped frames, CPU/GPU use, and memory. Do not optimise by intuition alone.
+- Measure end-to-end latency, dropped frames, CPU/GPU use, and network throughput on the target hardware.
 
 ## Current non-goals
 
