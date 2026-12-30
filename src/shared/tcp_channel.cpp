@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <utility>
+#include <windows.h>
 
 namespace mosaic::net
 {
@@ -213,7 +214,14 @@ namespace mosaic::net
             {
                 if (!error.empty())
                     return IoResult::Error;
-                return IoResult::Timeout;
+
+                // A timeout is retryable only when no bytes were consumed. If a
+                // packet was partially read, the caller must close the stream.
+                if (received == 0)
+                    return IoResult::Timeout;
+
+                error = L"TCP receive timed out in the middle of a message.";
+                return IoResult::Error;
             }
 
             const auto remaining = bytes.size() - received;
