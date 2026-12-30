@@ -308,7 +308,7 @@ void D3D11Renderer::DrawRegion(
     context_->Draw(4, 0);
 }
 
-void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture)
+void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture, bool singleSource)
 {
     if (!IsReady())
     {
@@ -346,10 +346,10 @@ void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture)
 
     // Fit the captured desktop inside its panel without changing its aspect ratio.
     // The unused part of the panel remains the cleared background colour.
-    constexpr float panelX = 0.035f;
-    constexpr float panelY = 0.055f;
-    constexpr float panelWidth = 0.615f;
-    constexpr float panelHeight = 0.89f;
+    const float panelX = singleSource ? 0.0f : 0.035f;
+    const float panelY = singleSource ? 0.0f : 0.055f;
+    const float panelWidth = singleSource ? 1.0f : 0.615f;
+    const float panelHeight = singleSource ? 1.0f : 0.89f;
     float fittedX = panelX;
     float fittedY = panelY;
     float fittedWidth = panelWidth;
@@ -393,10 +393,13 @@ void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture)
         1.0f, 1.0f, 1.0f, desktopTexture != nullptr);
 
     // Remote-device panels remain placeholders until Agent streaming is implemented.
-    view = nullptr;
-    context_->PSSetShaderResources(0, 1, &view);
-    DrawRegion(0.685f, 0.055f, 0.28f, 0.415f, 0.38f, 0.34f, 0.25f, false);
-    DrawRegion(0.685f, 0.53f, 0.28f, 0.415f, 0.34f, 0.25f, 0.38f, false);
+    if (!singleSource)
+    {
+        view = nullptr;
+        context_->PSSetShaderResources(0, 1, &view);
+        DrawRegion(0.685f, 0.055f, 0.28f, 0.415f, 0.38f, 0.34f, 0.25f, false);
+        DrawRegion(0.685f, 0.53f, 0.28f, 0.415f, 0.34f, 0.25f, 0.38f, false);
+    }
 
     swapChain_->Present(1, 0);
 }
