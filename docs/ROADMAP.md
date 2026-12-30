@@ -56,7 +56,11 @@
 
 ## M5 — Interaction and product features
 
-- [ ] Route keyboard/mouse input to the active region (opt-in and clearly indicated).
+- [x] Define and validate Host-to-Agent input event packets.
+- [x] Queue and transmit Host input events over the existing TCP session.
+- [x] Inject pointer, mouse-button, wheel, and virtual-key events on the Agent.
+- [x] Add F8 opt-in remote-control focus and retain Ctrl+Alt+M as a global escape.
+- [ ] Verify input routing, focus loss, and button/key release behaviour on the actual two-PC setup.
 - [ ] Add secure pairing and encrypted transport suitable for broader use.
 - [ ] Add audio capture, selection, and routing.
 - [ ] Add automatic discovery, multiple Agents, and saved profiles.
