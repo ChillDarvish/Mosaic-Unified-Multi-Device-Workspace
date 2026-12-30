@@ -7,7 +7,7 @@ namespace mosaic::protocol
         bool IsKnownMessageType(std::uint16_t value) noexcept
         {
             return value >= static_cast<std::uint16_t>(MessageType::Hello)
-                && value <= static_cast<std::uint16_t>(MessageType::Error);
+                && value <= static_cast<std::uint16_t>(MessageType::InputEvent);
         }
 
         void WriteU16(EncodedHeader& output, std::size_t offset,
@@ -134,6 +134,48 @@ namespace mosaic::protocol
 
         descriptor = decoded;
         encodedFrame = payload.subspan(kVideoFramePrefixSize);
+        return true;
+    }
+
+    bool EncodeInputEvent(const InputEvent& event, EncodedInputEvent& encoded) noexcept
+    {
+        const auto kind = static_cast<std::uint8_t>(event.kind);
+        const auto action = static_cast<std::uint8_t>(event.action);
+        if (kind < 1 || kind > 4 || action > 2) return false;
+        if (event.kind == InputKind::MouseMove && event.action != InputAction::None) return false;
+        if (event.kind == InputKind::MouseButton
+            && (event.action == InputAction::None || event.code < 1 || event.code > 3)) return false;
+        if (event.kind == InputKind::MouseWheel
+            && (event.action != InputAction::None || event.value == 0)) return false;
+        if (event.kind == InputKind::Key
+            && (event.action == InputAction::None || event.code == 0)) return false;
+        encoded[0] = std::byte{kind}; encoded[1] = std::byte{action};
+        encoded[2] = std::byte{static_cast<unsigned char>(event.code >> 8)};
+        encoded[3] = std::byte{static_cast<unsigned char>(event.code & 0xFF)};
+        encoded[4] = std::byte{static_cast<unsigned char>(event.x >> 8)};
+        encoded[5] = std::byte{static_cast<unsigned char>(event.x & 0xFF)};
+        encoded[6] = std::byte{static_cast<unsigned char>(event.y >> 8)};
+        encoded[7] = std::byte{static_cast<unsigned char>(event.y & 0xFF)};
+        const auto rawValue = static_cast<std::uint32_t>(event.value);
+        for (std::size_t i = 0; i < 4; ++i)
+            encoded[8 + i] = std::byte{static_cast<unsigned char>((rawValue >> ((3 - i) * 8)) & 0xFF)};
+        for (std::size_t i = 12; i < kInputEventSize; ++i) encoded[i] = std::byte{0};
+        return true;
+    }
+
+    bool DecodeInputEvent(std::span<const std::byte> encoded, InputEvent& event) noexcept
+    {
+        if (encoded.size() != kInputEventSize || encoded[12] != std::byte{0}
+            || encoded[13] != std::byte{0} || encoded[14] != std::byte{0}
+            || encoded[15] != std::byte{0}) return false;
+        InputEvent decoded{};
+        decoded.kind = static_cast<InputKind>(std::to_integer<std::uint8_t>(encoded[0]));
+        decoded.action = static_cast<InputAction>(std::to_integer<std::uint8_t>(encoded[1]));
+        decoded.code = ReadU16(encoded, 2); decoded.x = ReadU16(encoded, 4); decoded.y = ReadU16(encoded, 6);
+        decoded.value = static_cast<std::int32_t>(ReadU32(encoded, 8));
+        EncodedInputEvent validated{};
+        if (!EncodeInputEvent(decoded, validated)) return false;
+        event = decoded;
         return true;
     }
 
