@@ -409,6 +409,16 @@ ID3D11Device* D3D11Renderer::GetDevice() const noexcept
     return device_.Get();
 }
 
+UINT D3D11Renderer::OutputWidth() const noexcept
+{
+    return width_;
+}
+
+UINT D3D11Renderer::OutputHeight() const noexcept
+{
+    return height_;
+}
+
 ID3D11DeviceContext* D3D11Renderer::GetContext() const noexcept
 {
     return context_.Get();
