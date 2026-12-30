@@ -132,6 +132,7 @@ namespace
             L"--list-displays       List connected displays\n"
             L"--display N           Select a zero-based display index\n"
             L"--fullscreen          Cover the selected display\n"
+            L"--single-source       Fill the output with the captured desktop (quality test)\n"
             L"--help                Show this message",
             L"Mosaic Host", MB_OK | MB_ICONINFORMATION);
     }
@@ -140,6 +141,7 @@ namespace
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCommand)
 {
     bool fullscreen = false;
+    bool singleSource = false;
     bool listDisplays = false;
     bool displaySpecified = false;
     std::size_t requestedDisplay = 0;
@@ -152,6 +154,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         if (argument == L"--fullscreen")
         {
             fullscreen = true;
+        }
+        else if (argument == L"--single-source")
+        {
+            singleSource = true;
         }
         else if (argument == L"--list-displays")
         {
@@ -340,7 +346,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         LARGE_INTEGER renderStart{};
         LARGE_INTEGER renderEnd{};
         QueryPerformanceCounter(&renderStart);
-        state.renderer.Render(latestFrame.Get());
+        state.renderer.Render(latestFrame.Get(), singleSource);
         QueryPerformanceCounter(&renderEnd);
         if (renderEnd.QuadPart >= renderStart.QuadPart)
         {
