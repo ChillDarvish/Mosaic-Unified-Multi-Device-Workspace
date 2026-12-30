@@ -148,6 +148,7 @@ namespace
             break;
 
         case WM_KEYDOWN:
+        case WM_SYSKEYDOWN:
             if (wParam == VK_F8 && state != nullptr)
             {
                 state->remoteControl = !state->remoteControl;
@@ -176,6 +177,7 @@ namespace
             break;
 
         case WM_KEYUP:
+        case WM_SYSKEYUP:
             if (state != nullptr && state->remoteControl && state->networkServer != nullptr
                 && wParam != VK_F8 && wParam != VK_ESCAPE)
             {
@@ -186,6 +188,10 @@ namespace
                 state->networkServer->QueueInputEvent(event);
                 return 0;
             }
+            break;
+
+        case WM_SYSCHAR:
+            if (state != nullptr && state->remoteControl) return 0;
             break;
 
         case WM_MOUSEMOVE:
