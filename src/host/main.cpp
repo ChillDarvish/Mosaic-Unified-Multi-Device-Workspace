@@ -203,7 +203,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
 
             wchar_t* end = nullptr;
             const unsigned long parsed = std::wcstoul(value.c_str(), &end, 10);
-            if (end == value.c_str() || *end != L'\\0'
+            if (end == value.c_str() || *end != L'\0'
                 || parsed == 0 || parsed > 65535)
             {
                 ShowUsage();
