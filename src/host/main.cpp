@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cwchar>
 #include <string>
 
 namespace
@@ -76,7 +77,7 @@ int WINAPI wWinMain(
     int showCommand)
 {
     ApplicationState state;
-    state.fullscreen = wcsstr(GetCommandLineW(), L"--fullscreen") != nullptr;
+    state.fullscreen = std::wcsstr(GetCommandLineW(), L"--fullscreen") != nullptr;
 
     constexpr wchar_t WindowClassName[] = L"MosaicHostWindow";
     WNDCLASSEXW windowClass{};
