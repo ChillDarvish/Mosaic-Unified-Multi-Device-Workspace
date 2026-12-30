@@ -96,6 +96,22 @@ int main()
         && decodedFrame.width == frame.width && decodedFrame.height == frame.height,
         "preserve frame codec, flags, and dimensions");
 
+    const std::array<std::byte, kVideoFramePrefixSize + 3> completePayload{
+        framePrefix[0], framePrefix[1], framePrefix[2], framePrefix[3],
+        framePrefix[4], framePrefix[5], framePrefix[6], framePrefix[7],
+        framePrefix[8], framePrefix[9], framePrefix[10], framePrefix[11],
+        std::byte{0x11}, std::byte{0x22}, std::byte{0x33}
+    };
+    std::span<const std::byte> encodedFrame;
+    Check(DecodeVideoFramePayload(completePayload, decodedFrame, encodedFrame),
+        "decode a complete video payload");
+    Check(encodedFrame.size() == 3 && encodedFrame[0] == std::byte{0x11}
+        && encodedFrame[2] == std::byte{0x33},
+        "expose only the encoded image bytes after the metadata prefix");
+
+    Check(!DecodeVideoFramePayload(framePrefix, decodedFrame, encodedFrame),
+        "reject a metadata-only video payload");
+
     auto malformedFrame = framePrefix;
     malformedFrame[1] = std::byte{0x7F};
     Check(!DecodeVideoFramePrefix(malformedFrame, decodedFrame), "reject unknown video codec");
