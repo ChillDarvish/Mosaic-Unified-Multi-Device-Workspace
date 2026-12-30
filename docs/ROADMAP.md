@@ -17,7 +17,8 @@
 - [x] Render three coloured test regions in an asymmetric layout.
 - [x] Add initial resize handling.
 - [x] Preserve source aspect ratio when fitting a captured frame into a layout region.
-- [ ] Replace the prototype's hard-coded regions with a reusable layout data model.
+- [x] Validate normalised coordinates, unique region IDs, fit modes, and region limits.
+- [x] Replace hard-coded panel coordinates with a reusable, validated layout data model.
 - [ ] Verify resizing and display changes on the actual TV.
 
 **Exit condition:** multiple synthetic sources render in an asymmetric layout at the TV's output resolution.
