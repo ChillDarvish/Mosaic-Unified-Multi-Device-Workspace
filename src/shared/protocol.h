@@ -38,6 +38,37 @@ namespace mosaic::protocol
 
     using EncodedHeader = std::array<std::byte, kHeaderSize>;
 
+    enum class VideoCodec : std::uint16_t
+    {
+        H264 = 1,
+        Mjpeg = 2
+    };
+
+    // VideoFrame payloads begin with this 12-byte big-endian descriptor,
+    // followed by exactly PacketHeader::payloadSize - kVideoFramePrefixSize
+    // bytes of encoded image data.
+    inline constexpr std::size_t kVideoFramePrefixSize = 12;
+    inline constexpr std::uint32_t kMaximumVideoDimension = 16384;
+
+    struct VideoFrameDescriptor
+    {
+        VideoCodec codec = VideoCodec::H264;
+        std::uint16_t flags = 0;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+    };
+
+    using EncodedVideoFramePrefix =
+        std::array<std::byte, kVideoFramePrefixSize>;
+
+    [[nodiscard]] bool EncodeVideoFramePrefix(
+        const VideoFrameDescriptor& descriptor,
+        EncodedVideoFramePrefix& encoded) noexcept;
+
+    [[nodiscard]] bool DecodeVideoFramePrefix(
+        std::span<const std::byte> encoded,
+        VideoFrameDescriptor& descriptor) noexcept;
+
     [[nodiscard]] bool EncodeHeader(
         const PacketHeader& header,
         EncodedHeader& encoded) noexcept;
