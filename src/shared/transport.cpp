@@ -203,6 +203,17 @@ namespace mosaic::transport
         return socket_ != INVALID_SOCKET;
     }
 
+    bool TcpConnection::WaitReadable(std::uint32_t timeoutMs) const noexcept
+    {
+        if (socket_ == INVALID_SOCKET) return false;
+        fd_set set;
+        FD_ZERO(&set);
+        FD_SET(socket_, &set);
+        timeval timeout{ static_cast<long>(timeoutMs / 1000),
+            static_cast<long>((timeoutMs % 1000) * 1000) };
+        return select(0, &set, nullptr, nullptr, &timeout) > 0;
+    }
+
     void TcpConnection::Close() noexcept
     {
         if (socket_ != INVALID_SOCKET)
@@ -278,6 +289,17 @@ namespace mosaic::transport
     bool TcpListener::IsOpen() const noexcept
     {
         return socket_ != INVALID_SOCKET;
+    }
+
+    bool TcpListener::WaitReadable(std::uint32_t timeoutMs) const noexcept
+    {
+        if (socket_ == INVALID_SOCKET) return false;
+        fd_set set;
+        FD_ZERO(&set);
+        FD_SET(socket_, &set);
+        timeval timeout{ static_cast<long>(timeoutMs / 1000),
+            static_cast<long>((timeoutMs % 1000) * 1000) };
+        return select(0, &set, nullptr, nullptr, &timeout) > 0;
     }
 
     std::uint16_t TcpListener::LocalPort() const noexcept
