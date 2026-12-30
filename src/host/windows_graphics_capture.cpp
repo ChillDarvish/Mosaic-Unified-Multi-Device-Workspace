@@ -50,7 +50,8 @@ struct WindowsGraphicsCapture::Impl
     std::atomic<std::uint64_t> callbackTicksMaximum{ 0 };
     std::atomic<std::uint64_t> frameIntervalTicksTotal{ 0 };
     std::atomic<std::uint64_t> frameIntervalCount{ 0 };
-    std::atomic<std::uint64_t> lastFrameQpc{ 0 };
+    std::atomic<std::uint64_t> frameIntervalTicksMaximum{ 0 };
+    std::atomic<std::int64_t> lastFrameSystemTime{ 0 };
     bool apartmentInitialised = false;
 };
 
@@ -179,16 +180,19 @@ bool WindowsGraphicsCapture::Start(
                         frame = std::move(newerFrame);
                     }
 
-                    LARGE_INTEGER frameQpc{};
-                    QueryPerformanceCounter(&frameQpc);
-                    const auto previousFrameQpc = impl_->lastFrameQpc.exchange(
-                        static_cast<std::uint64_t>(frameQpc.QuadPart), std::memory_order_relaxed);
-                    if (previousFrameQpc != 0 && frameQpc.QuadPart > static_cast<LONGLONG>(previousFrameQpc))
+                    // Use the capture frame's own timestamp, not callback arrival time.
+                    // This measures when Windows produced the frame, independent of
+                    // callback scheduling and the time spent draining the frame pool.
+                    const auto frameSystemTime = frame.SystemRelativeTime().count();
+                    const auto previousFrameSystemTime = impl_->lastFrameSystemTime.exchange(
+                        frameSystemTime, std::memory_order_relaxed);
+                    if (previousFrameSystemTime > 0 && frameSystemTime > previousFrameSystemTime)
                     {
-                        impl_->frameIntervalTicksTotal.fetch_add(
-                            static_cast<std::uint64_t>(frameQpc.QuadPart) - previousFrameQpc,
-                            std::memory_order_relaxed);
+                        const auto interval = static_cast<std::uint64_t>(
+                            frameSystemTime - previousFrameSystemTime);
+                        impl_->frameIntervalTicksTotal.fetch_add(interval, std::memory_order_relaxed);
                         impl_->frameIntervalCount.fetch_add(1, std::memory_order_relaxed);
+                        UpdateMaximum(impl_->frameIntervalTicksMaximum, interval);
                     }
 
                     {
@@ -307,7 +311,8 @@ void WindowsGraphicsCapture::Stop() noexcept
     impl_->callbackTicksMaximum.store(0);
     impl_->frameIntervalTicksTotal.store(0);
     impl_->frameIntervalCount.store(0);
-    impl_->lastFrameQpc.store(0);
+    impl_->frameIntervalTicksMaximum.store(0);
+    impl_->lastFrameSystemTime.store(0);
 
     if (impl_->apartmentInitialised)
     {
@@ -341,10 +346,16 @@ double WindowsGraphicsCapture::MaximumCallbackMs() const noexcept
 double WindowsGraphicsCapture::AverageFrameIntervalMs() const noexcept
 {
     const auto count = impl_->frameIntervalCount.load(std::memory_order_relaxed);
-    const auto frequency = impl_->qpcFrequency.QuadPart;
-    if (count == 0 || frequency <= 0) return 0.0;
-    return (static_cast<double>(impl_->frameIntervalTicksTotal.load(std::memory_order_relaxed))
-        * 1000.0) / (static_cast<double>(frequency) * static_cast<double>(count));
+    if (count == 0) return 0.0;
+    // SystemRelativeTime is expressed in 100-nanosecond units.
+    return static_cast<double>(impl_->frameIntervalTicksTotal.load(std::memory_order_relaxed))
+        / (10000.0 * static_cast<double>(count));
+}
+
+double WindowsGraphicsCapture::MaximumFrameIntervalMs() const noexcept
+{
+    return static_cast<double>(impl_->frameIntervalTicksMaximum.load(std::memory_order_relaxed))
+        / 10000.0;
 }
 
 UINT WindowsGraphicsCapture::FrameWidth() const noexcept
