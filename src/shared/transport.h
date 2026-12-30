@@ -55,6 +55,7 @@ namespace mosaic::transport
         [[nodiscard]] bool Listen(std::uint16_t port, std::string& error);
         [[nodiscard]] TcpConnection Accept(std::string& error) const;
         [[nodiscard]] bool IsOpen() const noexcept;
+        [[nodiscard]] std::uint16_t LocalPort() const noexcept;
         void Close() noexcept;
 
     private:
