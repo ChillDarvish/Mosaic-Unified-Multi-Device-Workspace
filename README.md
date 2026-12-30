@@ -4,7 +4,7 @@
 
 Mosaic combines screens from independent computers into one configurable workspace on a single display. The first target is a Windows desktop connected to a TV, with a second Windows laptop sending its screen over the local network.
 
-> **Project status:** early native prototype. The repository contains a Win32/Direct3D 11 test compositor with connected-display enumeration and target selection. Remote capture and streaming are not implemented yet.
+> **Project status:** early native prototype. The Host captures its selected display with Windows Graphics Capture and composites it with placeholder regions using Direct3D 11. A versioned Host/Agent wire header is defined and tested; Agent capture, encoding, transport, and decoding are not implemented yet.
 
 ## First usable milestone
 
@@ -19,9 +19,9 @@ The first usable version is view-only. Remote keyboard/mouse control, audio rout
 
 ## Current prototype
 
-The Host creates a Win32 window, initialises a Direct3D 11 device and swap chain, and renders three coloured test regions in an asymmetric layout. It can enumerate connected displays and open its window on a selected monitor. It does not yet capture a real desktop or receive a remote stream.
+The Host creates a Win32 window and Direct3D 11 device, captures the selected display through Windows Graphics Capture, and renders the captured desktop in the large region of an asymmetric layout. The other two regions are placeholders. The flip-model swap chain uses a one-frame presentation queue. No remote stream is received yet.
 
-Run in a normal window by default:
+Launch full-screen on the primary display by default:
 
 ~~~powershell
 .\build\Debug\mosaic-host.exe
@@ -33,13 +33,13 @@ List connected displays:
 .\build\Debug\mosaic-host.exe --list-displays
 ~~~
 
-The display list uses zero-based indices. Select a display and cover it with a borderless window:
+The display list uses zero-based indices. Select a display for the full-screen canvas:
 
 ~~~powershell
 .\build\Debug\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-Replace 1 with the index shown for your TV. If --display is omitted, Mosaic uses the primary display. Press **Escape** to exit.
+Replace 1 with the index shown for your TV. If `--display` is omitted, Mosaic uses the primary display. Add `--windowed` to open a resizable preview instead. Press **Escape** to exit.
 
 ## Initial architecture
 
@@ -48,7 +48,7 @@ Replace 1 with the index shown for your TV. If --display is omitted, Mosaic uses
 - **Shared protocol:** defines source identity, stream metadata, pairing, and layout configuration.
 - **Renderer:** composes local and remote source textures into configurable rectangles.
 
-See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Technical spikes](docs/TECHNICAL_SPIKES.md), and [Development setup](docs/DEV_SETUP.md).
+See [Architecture](docs/ARCHITECTURE.md), [Wire protocol](docs/PROTOCOL.md), [Roadmap](docs/ROADMAP.md), [Technical spikes](docs/TECHNICAL_SPIKES.md), and [Development setup](docs/DEV_SETUP.md).
 
 ## Platform and technology direction
 
@@ -86,10 +86,10 @@ The repository includes a Windows GitHub Actions build workflow that compiles De
 src/
   host/       Win32 Host window and Direct3D renderer
   agent/      Remote screen-capture sender (planned)
-  shared/     Protocol types and shared utilities (planned)
+  shared/     Versioned Host/Agent wire protocol
 docs/
   decisions/  Architecture decision records
-tests/        Unit, integration, and performance tests (planned)
+tests/        Protocol unit tests
 .github/
   workflows/ Windows build validation
 ~~~
