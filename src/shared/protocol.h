@@ -45,8 +45,7 @@ namespace mosaic::protocol
     };
 
     // VideoFrame payloads begin with this 12-byte big-endian descriptor,
-    // followed by exactly PacketHeader::payloadSize - kVideoFramePrefixSize
-    // bytes of encoded image data.
+    // followed by non-empty encoded image data.
     inline constexpr std::size_t kVideoFramePrefixSize = 12;
     inline constexpr std::uint32_t kMaximumVideoDimension = 16384;
 
@@ -68,6 +67,12 @@ namespace mosaic::protocol
     [[nodiscard]] bool DecodeVideoFramePrefix(
         std::span<const std::byte> encoded,
         VideoFrameDescriptor& descriptor) noexcept;
+
+    // On success, encodedFrame refers to the bytes after the fixed metadata prefix.
+    [[nodiscard]] bool DecodeVideoFramePayload(
+        std::span<const std::byte> payload,
+        VideoFrameDescriptor& descriptor,
+        std::span<const std::byte>& encodedFrame) noexcept;
 
     [[nodiscard]] bool EncodeHeader(
         const PacketHeader& header,
