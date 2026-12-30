@@ -3,11 +3,14 @@
 #include "network_server.h"
 
 #include <windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 
 #include <cwchar>
 #include <cstdlib>
 #include <cstdint>
 #include <limits>
+#include <cstring>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -138,6 +141,77 @@ namespace
             L"--help                Show this message",
             L"Mosaic Host", MB_OK | MB_ICONINFORMATION);
     }
+
+    bool DecodeMjpegTexture(ID3D11Device* device, IWICImagingFactory* factory,
+        const std::vector<std::byte>& jpeg,
+        const mosaic::protocol::VideoFrameDescriptor& descriptor,
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>& output,
+        std::string& error)
+    {
+        if (!device || !factory || jpeg.empty()
+            || descriptor.codec != mosaic::protocol::VideoCodec::Mjpeg)
+            return false;
+
+        Microsoft::WRL::ComPtr<IStream> stream;
+        HRESULT hr = CreateStreamOnHGlobal(nullptr, TRUE, stream.GetAddressOf());
+        if (FAILED(hr)) { error = "Could not allocate JPEG decode stream."; return false; }
+        ULONG written = 0;
+        hr = stream->Write(jpeg.data(), static_cast<ULONG>(jpeg.size()), &written);
+        if (FAILED(hr) || written != jpeg.size())
+        { error = "Could not copy JPEG data into the decoder stream."; return false; }
+        LARGE_INTEGER beginning{};
+        stream->Seek(beginning, STREAM_SEEK_SET, nullptr);
+
+        Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
+        hr = factory->CreateDecoderFromStream(stream.Get(), nullptr,
+            WICDecodeMetadataCacheOnLoad, decoder.GetAddressOf());
+        if (FAILED(hr)) { error = "Host could not decode the Agent JPEG frame."; return false; }
+        Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
+        hr = decoder->GetFrame(0, frame.GetAddressOf());
+        if (FAILED(hr)) { error = "Host could not read the decoded JPEG frame."; return false; }
+
+        UINT width = 0, height = 0;
+        hr = frame->GetSize(&width, &height);
+        if (FAILED(hr) || width != descriptor.width || height != descriptor.height
+            || width == 0 || height == 0)
+        { error = "Decoded JPEG dimensions do not match the VideoFrame descriptor."; return false; }
+
+        Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
+        hr = factory->CreateFormatConverter(converter.GetAddressOf());
+        if (FAILED(hr)) { error = "Could not create Host JPEG pixel converter."; return false; }
+        hr = converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA,
+            WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom);
+        if (FAILED(hr)) { error = "Could not convert Agent JPEG to BGRA pixels."; return false; }
+
+        const std::uint64_t stride64 = static_cast<std::uint64_t>(width) * 4;
+        const std::uint64_t size64 = stride64 * height;
+        if (stride64 > UINT_MAX || size64 > UINT_MAX)
+        { error = "Decoded Agent frame is too large for this Host."; return false; }
+        std::vector<BYTE> pixels(static_cast<std::size_t>(size64));
+        hr = converter->CopyPixels(nullptr, static_cast<UINT>(stride64),
+            static_cast<UINT>(size64), pixels.data());
+        if (FAILED(hr)) { error = "Could not copy decoded Agent pixels."; return false; }
+
+        D3D11_TEXTURE2D_DESC textureDesc{};
+        textureDesc.Width = width;
+        textureDesc.Height = height;
+        textureDesc.MipLevels = 1;
+        textureDesc.ArraySize = 1;
+        textureDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        textureDesc.SampleDesc.Count = 1;
+        textureDesc.Usage = D3D11_USAGE_DEFAULT;
+        textureDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA initialData{};
+        initialData.pSysMem = pixels.data();
+        initialData.SysMemPitch = static_cast<UINT>(stride64);
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+        hr = device->CreateTexture2D(&textureDesc, &initialData, texture.GetAddressOf());
+        if (FAILED(hr)) { error = "Could not upload decoded Agent frame to Direct3D."; return false; }
+        hr = device->CreateShaderResourceView(texture.Get(), nullptr, output.ReleaseAndGetAddressOf());
+        if (FAILED(hr)) { error = "Could not create the remote frame shader view."; return false; }
+        return true;
+    }
+
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCommand)
@@ -338,6 +412,25 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
     if (!networkServer.Start(47832, networkError))
         MessageBoxA(window, networkError.c_str(), "Mosaic network listener unavailable", MB_OK | MB_ICONWARNING);
 
+    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Microsoft::WRL::ComPtr<IWICImagingFactory> wicFactory;
+    if (SUCCEEDED(comResult))
+    {
+        const HRESULT wicResult = CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+            CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wicFactory.GetAddressOf()));
+        if (FAILED(wicResult))
+            OutputDebugStringW(L"Mosaic Host: WIC decoder initialisation failed.\\n");
+    }
+    else
+    {
+        OutputDebugStringW(L"Mosaic Host: COM initialisation failed; remote JPEG decoding disabled.\\n");
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> remoteFrame;
+    std::uint64_t remoteFrameGeneration = 0;
+    std::vector<std::byte> encodedRemoteFrame;
+    std::string decodeError;
+
     MSG message{};
     std::uint64_t lastDisplayedFrameCount = 0;
     ULONGLONG lastTitleUpdate = 0;
@@ -356,6 +449,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             if (message.message == WM_QUIT)
             {
                 networkServer.Stop();
+                if (SUCCEEDED(comResult)) CoUninitialize();
                 return static_cast<int>(message.wParam);
             }
 
@@ -374,6 +468,24 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         if (!state.renderer.WaitForFrame())
             continue;
 
+        mosaic::protocol::VideoFrameDescriptor remoteDescriptor{};
+        if (networkServer.GetLatestVideoFrame(encodedRemoteFrame, remoteDescriptor,
+            remoteFrameGeneration))
+        {
+            decodeError.clear();
+            if (DecodeMjpegTexture(state.renderer.GetDevice(), wicFactory.Get(),
+                encodedRemoteFrame, remoteDescriptor, remoteFrame, decodeError))
+            {
+                // The latest complete frame replaces the previous texture; no
+                // queue of stale remote frames is retained by the compositor.
+            }
+            else if (!decodeError.empty())
+            {
+                OutputDebugStringA(decodeError.c_str());
+                OutputDebugStringA("\\n");
+            }
+        }
+
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> latestFrame;
         state.capture.GetLatestFrame(latestFrame.GetAddressOf());
 
@@ -387,7 +499,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             ++frameAgeSampleCount;
             if (frameAgeMs > frameAgeMsMaximum) frameAgeMsMaximum = frameAgeMs;
         }
-        state.renderer.Render(latestFrame.Get(), singleSource);
+        state.renderer.Render(latestFrame.Get(), singleSource, remoteFrame.Get());
         QueryPerformanceCounter(&renderEnd);
         if (renderEnd.QuadPart >= renderStart.QuadPart)
         {
