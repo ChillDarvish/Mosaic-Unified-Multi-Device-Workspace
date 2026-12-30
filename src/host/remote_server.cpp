@@ -137,6 +137,11 @@ std::wstring RemoteServer::Status() const
     return status_;
 }
 
+std::uint16_t RemoteServer::Port() const noexcept
+{
+    return listener_.BoundPort();
+}
+
 void RemoteServer::SetStatus(std::wstring status)
 {
     std::lock_guard<std::mutex> lock(statusMutex_);
