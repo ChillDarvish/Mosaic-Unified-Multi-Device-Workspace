@@ -2,7 +2,7 @@
 
 #include <windows.h>
 #include <d3d11.h>
-#include <dxgi.h>
+#include <dxgi1_3.h>
 #include <wrl/client.h>
 
 #include <string>
@@ -13,6 +13,7 @@ public:
     bool Initialise(HWND window, std::wstring& error);
     bool Resize(UINT width, UINT height);
     void Render(ID3D11ShaderResourceView* desktopTexture = nullptr, bool singleSource = false);
+    [[nodiscard]] bool WaitForFrame() const noexcept;
 
     [[nodiscard]] bool IsReady() const noexcept;
     [[nodiscard]] ID3D11Device* GetDevice() const noexcept;
@@ -35,6 +36,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
     Microsoft::WRL::ComPtr<IDXGISwapChain> swapChain_;
+    Microsoft::WRL::ComPtr<IDXGISwapChain2> swapChain2_;
+    HANDLE frameLatencyWaitableObject_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> renderTarget_;
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
