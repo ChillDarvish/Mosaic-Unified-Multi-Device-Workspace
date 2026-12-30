@@ -3,37 +3,88 @@
 #include <windows.h>
 
 #include <cwchar>
+#include <cstdlib>
+#include <limits>
+#include <sstream>
 #include <string>
+#include <vector>
 
 namespace
 {
+    struct Monitor
+    {
+        RECT bounds{};
+        std::wstring deviceName;
+        bool primary = false;
+    };
+
     struct ApplicationState
     {
         D3D11Renderer renderer;
         bool rendererReady = false;
-        bool fullscreen = false;
     };
 
-    LRESULT CALLBACK WindowProcedure(
-        HWND window,
-        UINT message,
-        WPARAM wParam,
-        LPARAM lParam)
+    BOOL CALLBACK CollectMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM userData)
+    {
+        auto* monitors = reinterpret_cast<std::vector<Monitor>*>(userData);
+        MONITORINFOEXW information{};
+        information.cbSize = sizeof(information);
+
+        if (!GetMonitorInfoW(monitor, reinterpret_cast<LPMONITORINFO>(&information)))
+        {
+            return TRUE;
+        }
+
+        Monitor entry;
+        entry.bounds = information.rcMonitor;
+        entry.deviceName = information.szDevice;
+        entry.primary = (information.dwFlags & MONITORINFOF_PRIMARY) != 0;
+        monitors->push_back(entry);
+        return TRUE;
+    }
+
+    std::vector<Monitor> EnumerateMonitors()
+    {
+        std::vector<Monitor> monitors;
+        EnumDisplayMonitors(nullptr, nullptr, CollectMonitor,
+            reinterpret_cast<LPARAM>(&monitors));
+        return monitors;
+    }
+
+    std::wstring FormatMonitorList(const std::vector<Monitor>& monitors)
+    {
+        std::wstring description = L"Connected displays (zero-based index):\n\n";
+        for (std::size_t index = 0; index < monitors.size(); ++index)
+        {
+            const Monitor& monitor = monitors[index];
+            const LONG width = monitor.bounds.right - monitor.bounds.left;
+            const LONG height = monitor.bounds.bottom - monitor.bounds.top;
+
+            description += std::to_wstring(index) + L": " + monitor.deviceName
+                + L"  " + std::to_wstring(width) + L" x "
+                + std::to_wstring(height);
+
+            if (monitor.primary)
+            {
+                description += L"  (Primary)";
+            }
+            description += L"\n";
+        }
+
+        description += L"\nLaunch with --fullscreen --display N to use a display.";
+        return description;
+    }
+
+    LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
         ApplicationState* state = reinterpret_cast<ApplicationState*>(
             GetWindowLongPtrW(window, GWLP_USERDATA));
 
         if (message == WM_NCCREATE)
         {
-            const auto* createInformation =
-                reinterpret_cast<const CREATESTRUCTW*>(lParam);
-            state = static_cast<ApplicationState*>(
-                createInformation->lpCreateParams);
-
-            SetWindowLongPtrW(
-                window,
-                GWLP_USERDATA,
-                reinterpret_cast<LONG_PTR>(state));
+            const auto* createInformation = reinterpret_cast<const CREATESTRUCTW*>(lParam);
+            state = static_cast<ApplicationState*>(createInformation->lpCreateParams);
+            SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
         }
 
         switch (message)
@@ -68,16 +119,113 @@ namespace
 
         return DefWindowProcW(window, message, wParam, lParam);
     }
+
+    void ShowUsage()
+    {
+        MessageBoxW(nullptr,
+            L"Mosaic Host options:\n\n"
+            L"--list-displays       List connected displays\n"
+            L"--display N           Select a zero-based display index\n"
+            L"--fullscreen          Cover the selected display\n"
+            L"--help                Show this message",
+            L"Mosaic Host", MB_OK | MB_ICONINFORMATION);
+    }
 }
 
-int WINAPI wWinMain(
-    HINSTANCE instance,
-    HINSTANCE,
-    PWSTR,
-    int showCommand)
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCommand)
 {
-    ApplicationState state;
-    state.fullscreen = std::wcsstr(GetCommandLineW(), L"--fullscreen") != nullptr;
+    bool fullscreen = false;
+    bool listDisplays = false;
+    bool displaySpecified = false;
+    std::size_t requestedDisplay = 0;
+
+    std::wistringstream arguments(commandLine != nullptr ? commandLine : L"");
+    std::wstring argument;
+
+    while (arguments >> argument)
+    {
+        if (argument == L"--fullscreen")
+        {
+            fullscreen = true;
+        }
+        else if (argument == L"--list-displays")
+        {
+            listDisplays = true;
+        }
+        else if (argument == L"--display")
+        {
+            std::wstring value;
+            if (!(arguments >> value))
+            {
+                ShowUsage();
+                return 2;
+            }
+
+            wchar_t* end = nullptr;
+            const unsigned long parsed = std::wcstoul(value.c_str(), &end, 10);
+            if (end == value.c_str() || *end != L'\0'
+                || parsed > std::numeric_limits<std::size_t>::max())
+            {
+                ShowUsage();
+                return 2;
+            }
+
+            requestedDisplay = static_cast<std::size_t>(parsed);
+            displaySpecified = true;
+        }
+        else if (argument == L"--help" || argument == L"-h")
+        {
+            ShowUsage();
+            return 0;
+        }
+        else
+        {
+            ShowUsage();
+            return 2;
+        }
+    }
+
+    const std::vector<Monitor> monitors = EnumerateMonitors();
+    if (monitors.empty())
+    {
+        MessageBoxW(nullptr, L"Mosaic could not enumerate any connected displays.",
+            L"Mosaic", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+
+    if (listDisplays)
+    {
+        const std::wstring description = FormatMonitorList(monitors);
+        MessageBoxW(nullptr, description.c_str(), L"Mosaic - Connected displays",
+            MB_OK | MB_ICONINFORMATION);
+        return 0;
+    }
+
+    std::size_t selectedDisplay = 0;
+    if (displaySpecified)
+    {
+        if (requestedDisplay >= monitors.size())
+        {
+            MessageBoxW(nullptr,
+                L"Display index is out of range. Use --list-displays to see valid indices.",
+                L"Mosaic - Invalid display", MB_OK | MB_ICONERROR);
+            return 2;
+        }
+        selectedDisplay = requestedDisplay;
+    }
+    else
+    {
+        for (std::size_t index = 0; index < monitors.size(); ++index)
+        {
+            if (monitors[index].primary)
+            {
+                selectedDisplay = index;
+                break;
+            }
+        }
+    }
+
+    const Monitor& targetMonitor = monitors[selectedDisplay];
 
     constexpr wchar_t WindowClassName[] = L"MosaicHostWindow";
     WNDCLASSEXW windowClass{};
@@ -89,59 +237,46 @@ int WINAPI wWinMain(
 
     if (RegisterClassExW(&windowClass) == 0)
     {
-        MessageBoxW(
-            nullptr,
-            L"Could not register the Mosaic Host window class.",
-            L"Mosaic",
-            MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"Could not register the Mosaic Host window class.",
+            L"Mosaic", MB_OK | MB_ICONERROR);
         return 1;
     }
 
-    const DWORD windowStyle = state.fullscreen
-        ? WS_POPUP
-        : WS_OVERLAPPEDWINDOW;
+    const DWORD windowStyle = fullscreen ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+    RECT windowRectangle{};
 
-    RECT windowRectangle{0, 0, 1280, 720};
-
-    if (state.fullscreen)
+    if (fullscreen)
     {
-        windowRectangle.right = GetSystemMetrics(SM_CXSCREEN);
-        windowRectangle.bottom = GetSystemMetrics(SM_CYSCREEN);
+        windowRectangle = targetMonitor.bounds;
     }
     else
     {
+        windowRectangle.right = 1280;
+        windowRectangle.bottom = 720;
         AdjustWindowRect(&windowRectangle, windowStyle, FALSE);
-        const int screenWidth = GetSystemMetrics(SM_CXSCREEN);
-        const int screenHeight = GetSystemMetrics(SM_CYSCREEN);
+
         const int windowWidth = windowRectangle.right - windowRectangle.left;
         const int windowHeight = windowRectangle.bottom - windowRectangle.top;
-        OffsetRect(
-            &windowRectangle,
-            (screenWidth - windowWidth) / 2,
-            (screenHeight - windowHeight) / 2);
+        const int monitorWidth = targetMonitor.bounds.right - targetMonitor.bounds.left;
+        const int monitorHeight = targetMonitor.bounds.bottom - targetMonitor.bounds.top;
+
+        OffsetRect(&windowRectangle,
+            targetMonitor.bounds.left + (monitorWidth - windowWidth) / 2,
+            targetMonitor.bounds.top + (monitorHeight - windowHeight) / 2);
     }
 
+    ApplicationState state;
     HWND window = CreateWindowExW(
-        0,
-        WindowClassName,
-        L"Mosaic Host - compositor prototype",
-        windowStyle,
-        windowRectangle.left,
-        windowRectangle.top,
+        0, WindowClassName, L"Mosaic Host - compositor prototype", windowStyle,
+        windowRectangle.left, windowRectangle.top,
         windowRectangle.right - windowRectangle.left,
         windowRectangle.bottom - windowRectangle.top,
-        nullptr,
-        nullptr,
-        instance,
-        &state);
+        nullptr, nullptr, instance, &state);
 
     if (window == nullptr)
     {
-        MessageBoxW(
-            nullptr,
-            L"Could not create the Mosaic Host window.",
-            L"Mosaic",
-            MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"Could not create the Mosaic Host window.",
+            L"Mosaic", MB_OK | MB_ICONERROR);
         return 1;
     }
 
@@ -151,11 +286,8 @@ int WINAPI wWinMain(
     std::wstring error;
     if (!state.renderer.Initialise(window, error))
     {
-        MessageBoxW(
-            window,
-            error.c_str(),
-            L"Mosaic - Direct3D initialisation failed",
-            MB_OK | MB_ICONERROR);
+        MessageBoxW(window, error.c_str(),
+            L"Mosaic - Direct3D initialisation failed", MB_OK | MB_ICONERROR);
         DestroyWindow(window);
         return 1;
     }
