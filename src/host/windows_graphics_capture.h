@@ -31,7 +31,7 @@ public:
     [[nodiscard]] double MaximumCallbackFrameAgeMs() const noexcept;
     [[nodiscard]] UINT FrameWidth() const noexcept;
     [[nodiscard]] UINT FrameHeight() const noexcept;
-    void GetLatestFrame(ID3D11ShaderResourceView** view) const noexcept;
+    void GetLatestFrame(ID3D11ShaderResourceView** view,\n        std::uint64_t* frameNumber = nullptr,\n        std::int64_t* frameSystemTime = nullptr) const noexcept;
 
 private:
     struct Impl;
