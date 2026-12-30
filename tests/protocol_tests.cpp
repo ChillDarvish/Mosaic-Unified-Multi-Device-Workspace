@@ -105,6 +105,14 @@ int main()
     Check(decodedHello.supportedCodecs == hello.supportedCodecs,
         "preserve supported codec flags");
 
+    HelloPayload noEncoder = hello;
+    noEncoder.supportedCodecs = 0;
+    Check(EncodeHelloPayload(noEncoder, helloBytes),
+        "allow a Hello payload when no video encoder is currently available");
+    Check(DecodeHelloPayload(helloBytes, decodedHello)
+        && decodedHello.supportedCodecs == 0,
+        "preserve an empty encoder capability set");
+
     auto invalidHelloBytes = helloBytes;
     invalidHelloBytes[16] = std::byte{0x00};
     invalidHelloBytes[17] = std::byte{0x00};
@@ -127,6 +135,15 @@ int main()
         && decodedWelcome.height == welcome.height
         && decodedWelcome.framesPerSecond == welcome.framesPerSecond,
         "preserve negotiated stream parameters");
+
+    WelcomePayload noCodecWelcome{welcome.streamId, VideoCodec::None, 0, 0, 0};
+    EncodedWelcomePayload noCodecWelcomeBytes{};
+    Check(EncodeWelcomePayload(noCodecWelcome, noCodecWelcomeBytes),
+        "allow a successful handshake without negotiated video");
+    WelcomePayload decodedNoCodecWelcome{};
+    Check(DecodeWelcomePayload(noCodecWelcomeBytes, decodedNoCodecWelcome)
+        && decodedNoCodecWelcome.codec == VideoCodec::None,
+        "decode the no-video-codec negotiation result");
 
     auto invalidWelcomeBytes = welcomeBytes;
     invalidWelcomeBytes[8] = std::byte{0x00};
