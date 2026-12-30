@@ -37,9 +37,11 @@
 
 ## M3 — Remote Agent and stream
 
+- [x] Define and test the versioned packet header and Hello/Welcome/VideoFrame payload schemas.
+- [x] Add opt-in Host TCP listener and Agent Hello/Welcome + Ping/Pong smoke test.
 - [ ] Build the Agent capture path on the laptop.
 - [ ] Benchmark hardware H.264 encoding and software fallback.
-- [ ] Choose a local-LAN transport after measuring latency and packet loss.
+- [x] Choose TCP for the initial control channel; evaluate a low-latency video transport separately.
 - [ ] Implement receiver, jitter handling, decode, and reconnect behaviour.
 - [ ] Add basic pairing; keep the prototype restricted to a trusted LAN.
 
