@@ -78,7 +78,7 @@ Run the resulting executable from the corresponding configuration directory. To 
 .\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-The repository includes a Windows GitHub Actions build workflow. A successful CI build is a compilation check; the rendering behaviour still needs to be tested on the actual Host PC and TV.
+The repository includes a Windows GitHub Actions build workflow that compiles Debug and Release and uploads each Host executable as a downloadable artifact. You can download the latest successful run's `mosaic-host-Release` artifact from the Actions tab without installing a compiler. A successful CI build is a compilation check; the rendering behaviour still needs to be tested on the actual Host PC and TV.
 
 ## Repository layout
 
