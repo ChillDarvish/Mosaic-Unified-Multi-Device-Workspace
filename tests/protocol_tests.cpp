@@ -87,6 +87,27 @@ int main()
         std::span<const std::byte>(encoded.data(), kHeaderSize - 1), decoded),
         "reject a truncated header");
 
+    VideoFrameDescriptor frame{VideoCodec::H264, 0x0001, 1920, 1080};
+    EncodedVideoFramePrefix framePrefix{};
+    Check(EncodeVideoFramePrefix(frame, framePrefix), "encode H.264 frame metadata");
+    VideoFrameDescriptor decodedFrame{};
+    Check(DecodeVideoFramePrefix(framePrefix, decodedFrame), "decode frame metadata");
+    Check(decodedFrame.codec == frame.codec && decodedFrame.flags == frame.flags
+        && decodedFrame.width == frame.width && decodedFrame.height == frame.height,
+        "preserve frame codec, flags, and dimensions");
+
+    auto malformedFrame = framePrefix;
+    malformedFrame[1] = std::byte{0x7F};
+    Check(!DecodeVideoFramePrefix(malformedFrame, decodedFrame), "reject unknown video codec");
+    Check(!DecodeVideoFramePrefix(
+        std::span<const std::byte>(framePrefix.data(), kVideoFramePrefixSize - 1),
+        decodedFrame), "reject truncated video frame metadata");
+
+    VideoFrameDescriptor invalidFrame{VideoCodec::H264, 0, 0, 1080};
+    Check(!EncodeVideoFramePrefix(invalidFrame, framePrefix), "reject zero-width video frames");
+    invalidFrame = {VideoCodec::Mjpeg, 0, 1920, kMaximumVideoDimension + 1};
+    Check(!EncodeVideoFramePrefix(invalidFrame, framePrefix), "reject unreasonable video dimensions");
+
     if (failures != 0)
     {
         std::cerr << failures << " protocol test(s) failed.\n";
