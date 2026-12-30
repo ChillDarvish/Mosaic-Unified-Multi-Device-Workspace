@@ -1,5 +1,6 @@
 #include "windows_graphics_capture.h"
 
+#include <d3d11_4.h>
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 
@@ -153,7 +154,7 @@ bool WindowsGraphicsCapture::Start(
                         if (width == 0 || height == 0) return;
 
                         auto access = frame.Surface().as<
-                            IDirect3DDxgiInterfaceAccess>();
+                            ::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
                         Microsoft::WRL::ComPtr<ID3D11Texture2D> source;
                         if (FAILED(access->GetInterface(IID_PPV_ARGS(source.GetAddressOf()))))
                             return;
