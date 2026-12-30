@@ -31,9 +31,11 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build -C ${{ matrix.configuration }} --output-on-failure
 
-      - name: Upload Host executable
+      - name: Upload Host and Agent executables
         uses: actions/upload-artifact@v4
         with:
-          name: mosaic-host-${{ matrix.configuration }}
-          path: build/${{ matrix.configuration }}/mosaic-host.exe
+          name: mosaic-binaries-${{ matrix.configuration }}
+          path: |
+            build/${{ matrix.configuration }}/mosaic-host.exe
+            build/${{ matrix.configuration }}/mosaic-agent.exe
           if-no-files-found: error
