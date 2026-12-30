@@ -28,6 +28,9 @@ jobs:
       - name: Build
         run: cmake --build build --config ${{ matrix.configuration }} --parallel
 
+      - name: Run protocol tests
+        run: ctest --test-dir build -C ${{ matrix.configuration }} --output-on-failure
+
       - name: Upload Host executable
         uses: actions/upload-artifact@v4
         with:
