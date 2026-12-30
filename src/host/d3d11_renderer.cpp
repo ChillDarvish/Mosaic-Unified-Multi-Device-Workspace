@@ -133,7 +133,7 @@ bool D3D11Renderer::Initialise(HWND window, std::wstring& error)
 
     // Keep at most one frame queued for presentation. This is preferable for an
     // interactive live compositor, where freshness matters more than throughput.
-    result = swapChain_.As(&swapChain2_);
+    HRESULT result = swapChain_.As(&swapChain2_);
     if (FAILED(result))
     {
         error = L"Could not access the low-latency DXGI swap-chain interface.";
@@ -158,7 +158,7 @@ bool D3D11Renderer::Initialise(HWND window, std::wstring& error)
     Microsoft::WRL::ComPtr<ID3DBlob> pixelBytecode;
     Microsoft::WRL::ComPtr<ID3DBlob> diagnostics;
 
-    HRESULT result = D3DCompile(
+    result = D3DCompile(
         ShaderSource,
         sizeof(ShaderSource) - 1,
         "MosaicTestShader",
