@@ -1,7 +1,7 @@
 #include "transport.h"
 
+#include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
