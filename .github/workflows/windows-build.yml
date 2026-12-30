@@ -27,3 +27,10 @@ jobs:
 
       - name: Build
         run: cmake --build build --config ${{ matrix.configuration }} --parallel
+
+      - name: Upload Host executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: mosaic-host-${{ matrix.configuration }}
+          path: build/${{ matrix.configuration }}/mosaic-host.exe
+          if-no-files-found: error
