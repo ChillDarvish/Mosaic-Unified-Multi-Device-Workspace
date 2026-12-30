@@ -328,6 +328,11 @@ void D3D11Renderer::Render()
     swapChain_->Present(1, 0);
 }
 
+ID3D11Device* D3D11Renderer::GetDevice() const noexcept
+{
+    return device_.Get();
+}
+
 bool D3D11Renderer::IsReady() const noexcept
 {
     return device_ != nullptr
