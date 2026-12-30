@@ -140,6 +140,19 @@ namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCommand)
 {
+    // Establish per-monitor DPI awareness before querying monitor bounds or creating
+    // the Host window. Without this, Windows may virtualise the 1920x1080 display
+    // into smaller logical coordinates (for example, 1280x720 at 150% scaling),
+    // causing the swap chain to render below the display's native resolution.
+    if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        && GetLastError() != ERROR_ACCESS_DENIED)
+    {
+        MessageBoxW(nullptr,
+            L"Mosaic could not enable per-monitor DPI awareness.",
+            L"Mosaic - Display initialisation failed", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+
     bool fullscreen = false;
     bool singleSource = false;
     bool listDisplays = false;
