@@ -12,6 +12,7 @@
 #include <wrl/client.h>
 
 #include <atomic>
+#include <mutex>
 
 namespace wgc = winrt::Windows::Graphics::Capture;
 namespace dx = winrt::Windows::Graphics::DirectX;
@@ -22,6 +23,11 @@ struct WindowsGraphicsCapture::Impl
     wgc::Direct3D11CaptureFramePool framePool{ nullptr };
     wgc::GraphicsCaptureSession session{ nullptr };
     winrt::event_token frameArrivedToken{};
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    mutable std::mutex textureMutex;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> latestTexture;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> latestView;
     std::atomic<std::uint64_t> framesReceived{ 0 };
     std::atomic<UINT> frameWidth{ 0 };
     std::atomic<UINT> frameHeight{ 0 };
@@ -42,11 +48,12 @@ bool WindowsGraphicsCapture::Start(
     HWND excludedWindow,
     HMONITOR targetMonitor,
     ID3D11Device* d3dDevice,
+    ID3D11DeviceContext* context,
     std::wstring& error)
 {
     Stop();
 
-    if (excludedWindow == nullptr || targetMonitor == nullptr || d3dDevice == nullptr)
+    if (excludedWindow == nullptr || targetMonitor == nullptr || d3dDevice == nullptr || context == nullptr)
     {
         error = L"Desktop capture received an invalid window, monitor, or Direct3D device.";
         return false;
@@ -56,6 +63,13 @@ bool WindowsGraphicsCapture::Start(
     {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
         impl_->apartmentInitialised = true;
+        impl_->device = d3dDevice;
+        impl_->context = context;
+
+        // WGC callbacks and the render loop share the immediate context.
+        Microsoft::WRL::ComPtr<ID3D11Multithread> multithread;
+        if (SUCCEEDED(context->QueryInterface(IID_PPV_ARGS(multithread.GetAddressOf()))))
+            multithread->SetMultithreadProtected(TRUE);
 
         if (!wgc::GraphicsCaptureSession::IsSupported())
         {
@@ -134,8 +148,48 @@ bool WindowsGraphicsCapture::Start(
                     if (frame)
                     {
                         const auto size = frame.ContentSize();
-                        impl_->frameWidth.store(static_cast<UINT>(size.Width));
-                        impl_->frameHeight.store(static_cast<UINT>(size.Height));
+                        const UINT width = static_cast<UINT>(size.Width);
+                        const UINT height = static_cast<UINT>(size.Height);
+                        if (width == 0 || height == 0) return;
+
+                        auto access = frame.Surface().as<
+                            ::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
+                        Microsoft::WRL::ComPtr<ID3D11Texture2D> source;
+                        if (FAILED(access->GetInterface(IID_PPV_ARGS(source.GetAddressOf()))))
+                            return;
+
+                        D3D11_TEXTURE2D_DESC desc{};
+                        source->GetDesc(&desc);
+                        std::lock_guard<std::mutex> lock(impl_->textureMutex);
+                        D3D11_TEXTURE2D_DESC target = desc;
+                        target.Usage = D3D11_USAGE_DEFAULT;
+                        target.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                        target.CPUAccessFlags = 0;
+                        target.MiscFlags = 0;
+                        target.MipLevels = 1;
+                        target.ArraySize = 1;
+                        target.SampleDesc.Count = 1;
+                        target.SampleDesc.Quality = 0;
+
+                        D3D11_TEXTURE2D_DESC current{};
+                        if (impl_->latestTexture) impl_->latestTexture->GetDesc(&current);
+                        if (!impl_->latestTexture || current.Width != target.Width
+                            || current.Height != target.Height || current.Format != target.Format)
+                        {
+                            impl_->latestTexture.Reset();
+                            impl_->latestView.Reset();
+                            if (FAILED(impl_->device->CreateTexture2D(&target, nullptr,
+                                impl_->latestTexture.GetAddressOf()))) return;
+                            if (FAILED(impl_->device->CreateShaderResourceView(
+                                impl_->latestTexture.Get(), nullptr, impl_->latestView.GetAddressOf())))
+                            {
+                                impl_->latestTexture.Reset();
+                                return;
+                            }
+                        }
+                        impl_->context->CopyResource(impl_->latestTexture.Get(), source.Get());
+                        impl_->frameWidth.store(width);
+                        impl_->frameHeight.store(height);
                         impl_->framesReceived.fetch_add(1);
                     }
                 }
@@ -186,6 +240,9 @@ void WindowsGraphicsCapture::Stop() noexcept
         // Shutdown is best-effort; never allow a WinRT exception to escape a destructor.
     }
 
+    { std::lock_guard<std::mutex> lock(impl_->textureMutex); impl_->latestView.Reset(); impl_->latestTexture.Reset(); }
+    impl_->context.Reset();
+    impl_->device.Reset();
     impl_->framesReceived.store(0);
     impl_->frameWidth.store(0);
     impl_->frameHeight.store(0);
@@ -210,4 +267,16 @@ UINT WindowsGraphicsCapture::FrameWidth() const noexcept
 UINT WindowsGraphicsCapture::FrameHeight() const noexcept
 {
     return impl_->frameHeight.load();
+}
+
+void WindowsGraphicsCapture::GetLatestFrame(ID3D11ShaderResourceView** view) const noexcept
+{
+    if (view == nullptr) return;
+    *view = nullptr;
+    std::lock_guard<std::mutex> lock(impl_->textureMutex);
+    if (impl_->latestView)
+    {
+        impl_->latestView->AddRef();
+        *view = impl_->latestView.Get();
+    }
 }
