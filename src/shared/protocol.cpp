@@ -10,14 +10,16 @@ namespace mosaic::protocol
                 && value <= static_cast<std::uint16_t>(MessageType::Error);
         }
 
-        void WriteU16(EncodedHeader& output, std::size_t offset,
+        template <std::size_t Size>
+        void WriteU16(std::array<std::byte, Size>& output, std::size_t offset,
             std::uint16_t value) noexcept
         {
             output[offset] = std::byte{static_cast<unsigned char>((value >> 8) & 0xFF)};
             output[offset + 1] = std::byte{static_cast<unsigned char>(value & 0xFF)};
         }
 
-        void WriteU32(EncodedHeader& output, std::size_t offset,
+        template <std::size_t Size>
+        void WriteU32(std::array<std::byte, Size>& output, std::size_t offset,
             std::uint32_t value) noexcept
         {
             for (std::size_t index = 0; index < 4; ++index)
@@ -29,7 +31,8 @@ namespace mosaic::protocol
             }
         }
 
-        void WriteU64(EncodedHeader& output, std::size_t offset,
+        template <std::size_t Size>
+        void WriteU64(std::array<std::byte, Size>& output, std::size_t offset,
             std::uint64_t value) noexcept
         {
             for (std::size_t index = 0; index < 8; ++index)
