@@ -36,6 +36,9 @@ add_executable(mosaic-agent
     src/host/windows_graphics_capture.cpp
 )
 target_compile_features(mosaic-agent PRIVATE cxx_std_20)
+target_include_directories(mosaic-agent PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/host
+)
 target_compile_definitions(mosaic-agent PRIVATE
     UNICODE
     _UNICODE
