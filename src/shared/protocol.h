@@ -1,0 +1,48 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace mosaic::protocol
+{
+    inline constexpr std::array<std::byte, 4> kWireMagic{
+        std::byte{0x4D}, std::byte{0x4F}, std::byte{0x53}, std::byte{0x43}
+    };
+    inline constexpr std::uint16_t kProtocolVersion = 1;
+    inline constexpr std::size_t kHeaderSize = 28;
+    inline constexpr std::uint32_t kMaximumPayloadSize = 64u * 1024u * 1024u;
+
+    enum class MessageType : std::uint16_t
+    {
+        Hello = 1,
+        Welcome = 2,
+        VideoFrame = 3,
+        Ping = 4,
+        Pong = 5,
+        Goodbye = 6,
+        Error = 7
+    };
+
+    // All integer fields are encoded as big-endian values. The timestamp is
+    // monotonic in the sender's clock domain; it is not directly comparable
+    // with a timestamp produced by another computer.
+    struct PacketHeader
+    {
+        MessageType type = MessageType::Error;
+        std::uint32_t payloadSize = 0;
+        std::uint64_t sequence = 0;
+        std::uint64_t timestamp100ns = 0;
+    };
+
+    using EncodedHeader = std::array<std::byte, kHeaderSize>;
+
+    [[nodiscard]] bool EncodeHeader(
+        const PacketHeader& header,
+        EncodedHeader& encoded) noexcept;
+
+    [[nodiscard]] bool DecodeHeader(
+        std::span<const std::byte> encoded,
+        PacketHeader& header) noexcept;
+}
