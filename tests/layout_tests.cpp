@@ -29,10 +29,16 @@ int main()
     Check(layout.regions.front().bounds.width == 1.0f
         && layout.regions.front().bounds.height == 1.0f,
         "use the full canvas for the Host desktop");
-    Check(layout.regions[1].sourceId == "remote-laptop"
-        && layout.regions[1].bounds.width >= 0.5f
-        && layout.regions[1].bounds.height >= 0.5f,
-        "give the laptop a large picture-in-picture region");
+
+    const auto& laptop = layout.regions[1];
+    Check(laptop.sourceId == "remote-laptop"
+        && laptop.bounds.width == 0.62f
+        && laptop.bounds.height == 0.62f,
+        "give the laptop a 62-percent picture-in-picture region");
+    Check(laptop.bounds.x == 0.36f && laptop.bounds.y == 0.04f,
+        "position the larger laptop region in the upper-right");
+    Check(laptop.fitMode == FitMode::Contain,
+        "preserve the laptop display aspect ratio");
 
     auto duplicateId = layout;
     duplicateId.regions[1].id = duplicateId.regions[0].id;
