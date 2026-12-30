@@ -71,6 +71,7 @@ namespace mosaic::net
             std::uint32_t timeoutMilliseconds,
             std::wstring& error) const noexcept;
 
+        [[nodiscard]] std::uint16_t BoundPort() const noexcept;
         void Close() noexcept;
 
     private:
