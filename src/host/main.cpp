@@ -334,6 +334,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
     std::uint64_t renderTicksTotal = 0;
     std::uint64_t renderCount = 0;
     std::uint64_t renderTicksMaximum = 0;
+    double frameAgeMsTotal = 0.0;
+    std::uint64_t frameAgeSampleCount = 0;
+    double frameAgeMsMaximum = 0.0;
     for (;;)
     {
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
@@ -359,6 +362,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         LARGE_INTEGER renderStart{};
         LARGE_INTEGER renderEnd{};
         QueryPerformanceCounter(&renderStart);
+        const double frameAgeMs = state.capture.LatestFrameAgeMs();
+        if (frameAgeMs >= 0.0)
+        {
+            frameAgeMsTotal += frameAgeMs;
+            ++frameAgeSampleCount;
+            if (frameAgeMs > frameAgeMsMaximum) frameAgeMsMaximum = frameAgeMs;
+        }
         state.renderer.Render(latestFrame.Get(), singleSource);
         QueryPerformanceCounter(&renderEnd);
         if (renderEnd.QuadPart >= renderStart.QuadPart)
@@ -392,7 +402,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
                 << state.capture.AverageCallbackMs() << L"/"
                 << state.capture.MaximumCallbackMs() << L" ms (session) | frame interval "
                 << state.capture.AverageFrameIntervalMs() << L"/"
-                << state.capture.MaximumFrameIntervalMs() << L" ms avg/max (source timestamps, session) | render+present avg/max "
+                << state.capture.MaximumFrameIntervalMs() << L" ms avg/max (source timestamps, session) | frame age DWM->render avg/max "
+                << (frameAgeSampleCount == 0 ? 0.0 : frameAgeMsTotal / static_cast<double>(frameAgeSampleCount))
+                << L"/" << frameAgeMsMaximum << L" ms (last 1s) | render+present avg/max "
                 << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s)";
             SetWindowTextW(window, title.str().c_str());
 
@@ -400,6 +412,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             renderTicksTotal = 0;
             renderCount = 0;
             renderTicksMaximum = 0;
+            frameAgeMsTotal = 0.0;
+            frameAgeSampleCount = 0;
+            frameAgeMsMaximum = 0.0;
             lastTitleUpdate = now;
         }
     }
