@@ -261,7 +261,9 @@ bool WindowsGraphicsCapture::Start(
             });
 
         impl_->session = impl_->framePool.CreateCaptureSession(item);
-        impl_->session.IsCursorCaptureEnabled(true);
+        // The Host window already receives the real Windows cursor. Including the
+        // captured cursor as well creates a second cursor and visible trails.
+        impl_->session.IsCursorCaptureEnabled(false);
         impl_->session.StartCapture();
         return true;
     }
