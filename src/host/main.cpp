@@ -402,7 +402,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
                 << state.capture.AverageCallbackMs() << L"/"
                 << state.capture.MaximumCallbackMs() << L" ms (session) | frame interval "
                 << state.capture.AverageFrameIntervalMs() << L"/"
-                << state.capture.MaximumFrameIntervalMs() << L" ms avg/max (source timestamps, session) | frame age DWM->render avg/max "
+                << state.capture.MaximumFrameIntervalMs() << L" ms avg/max (source timestamps, session) | frame age DWM->callback avg/max "
+                << state.capture.AverageCallbackFrameAgeMs() << L"/"
+                << state.capture.MaximumCallbackFrameAgeMs() << L" ms (session) | frame age DWM->render avg/max "
                 << (frameAgeSampleCount == 0 ? 0.0 : frameAgeMsTotal / static_cast<double>(frameAgeSampleCount))
                 << L"/" << frameAgeMsMaximum << L" ms (last 1s) | render+present avg/max "
                 << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s)";
