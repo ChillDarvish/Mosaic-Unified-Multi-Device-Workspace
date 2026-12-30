@@ -12,7 +12,7 @@ class D3D11Renderer final
 public:
     bool Initialise(HWND window, std::wstring& error);
     bool Resize(UINT width, UINT height);
-    void Render(ID3D11ShaderResourceView* desktopTexture = nullptr);
+    void Render(ID3D11ShaderResourceView* desktopTexture = nullptr, bool singleSource = false);
 
     [[nodiscard]] bool IsReady() const noexcept;
     [[nodiscard]] ID3D11Device* GetDevice() const noexcept;
