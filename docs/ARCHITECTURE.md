@@ -12,9 +12,10 @@ The PC connected to the TV is the **Host**. The laptop is a **Remote Agent**. Co
 - TCP transport with IPv4/IPv6 connection support.
 - Host TCP listener and Agent Hello/Welcome handshake.
 - Ping/Pong heartbeat to detect broken connections.
+- Host-side validation of incoming VideoFrame metadata, payload presence, and monotonically increasing Agent packet sequence numbers.
 - Debug and Release CI builds with protocol, layout, and transport tests.
 
-The current Agent executable proves the LAN connection and protocol handshake only. It does not capture or transmit video yet. The remote compositor regions remain placeholders.
+The Agent executable still performs connectivity and heartbeat only: it does not capture, encode, or transmit video. The Host can now recognise and validate a future VideoFrame packet, but does not decode or render remote frames. The remote compositor regions remain placeholders.
 
 ## Components
 
@@ -22,8 +23,9 @@ The current Agent executable proves the LAN connection and protocol handshake on
 - Enumerates displays and renders borderless full-screen output.
 - Captures its local display with Windows Graphics Capture.
 - Listens for one remote Agent on TCP port 47832.
-- Validates the protocol handshake and maintains a heartbeat connection.
-- Will receive/decode remote video and composite it with the local source.
+- Validates the protocol handshake, packet sequence, and incoming VideoFrame descriptor.
+- Reports periodic video-ingress counters when valid frame packets arrive.
+- Does not yet decode or composite remote video.
 
 ### Mosaic Agent
 - Currently connects to a Host address and port.
@@ -49,6 +51,6 @@ The current Agent executable proves the LAN connection and protocol handshake on
 The preferred path keeps frames GPU-resident where possible, avoiding unnecessary system-memory copies.
 
 ## First milestone scope
-Included now: one Host, one Agent connection, local Host capture, TCP handshake, and heartbeat.
+Included now: one Host, one Agent connection, local Host capture, TCP handshake, heartbeat, and Host-side VideoFrame packet validation.
 Next: Agent capture/encode/stream, Host decode, and display of the remote source.
 Excluded: remote input, audio, internet relay/NAT traversal, multiple Agents, automatic discovery, and saved profiles.
