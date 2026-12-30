@@ -101,6 +101,9 @@ bool D3D11Renderer::Initialise(HWND window, std::wstring& error)
     swapChainDescription.OutputWindow = window;
     swapChainDescription.Windowed = TRUE;
     swapChainDescription.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    // A waitable flip-model chain lets the render loop begin work only when
+    // the presentation queue has room, avoiding multiple frames of queued latency.
+    swapChainDescription.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 
     constexpr D3D_FEATURE_LEVEL requestedFeatureLevels[] =
     {
@@ -125,6 +128,29 @@ bool D3D11Renderer::Initialise(HWND window, std::wstring& error)
     if (FAILED(deviceResult))
     {
         error = L"Direct3D 11 device creation failed. Check the graphics driver.";
+        return false;
+    }
+
+    // Keep at most one frame queued for presentation. This is preferable for an
+    // interactive live compositor, where freshness matters more than throughput.
+    result = swapChain_.As(&swapChain2_);
+    if (FAILED(result))
+    {
+        error = L"Could not access the low-latency DXGI swap-chain interface.";
+        return false;
+    }
+
+    result = swapChain2_->SetMaximumFrameLatency(1);
+    if (FAILED(result))
+    {
+        error = L"Could not limit the presentation queue to one frame.";
+        return false;
+    }
+
+    frameLatencyWaitableObject_ = swapChain2_->GetFrameLatencyWaitableObject();
+    if (frameLatencyWaitableObject_ == nullptr)
+    {
+        error = L"Could not obtain the Direct3D frame-latency waitable object.";
         return false;
     }
 
@@ -425,6 +451,23 @@ UINT D3D11Renderer::OutputHeight() const noexcept
 ID3D11DeviceContext* D3D11Renderer::GetContext() const noexcept
 {
     return context_.Get();
+}
+
+bool D3D11Renderer::WaitForFrame() const noexcept
+{
+    if (frameLatencyWaitableObject_ == nullptr)
+        return true;
+
+    // Wake for either a free presentation slot or queued window messages.
+    // Returning false for messages lets the normal Win32 pump handle them first.
+    const DWORD result = MsgWaitForMultipleObjectsEx(
+        1,
+        &frameLatencyWaitableObject_,
+        INFINITE,
+        QS_ALLINPUT,
+        MWMO_INPUTAVAILABLE);
+
+    return result == WAIT_OBJECT_0;
 }
 
 bool D3D11Renderer::IsReady() const noexcept
