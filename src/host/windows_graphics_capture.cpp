@@ -15,6 +15,18 @@
 #include <atomic>
 #include <mutex>
 
+namespace
+{
+    void UpdateMaximum(std::atomic<std::uint64_t>& maximum, std::uint64_t value) noexcept
+    {
+        auto current = maximum.load(std::memory_order_relaxed);
+        while (value > current && !maximum.compare_exchange_weak(
+            current, value, std::memory_order_relaxed))
+        {
+        }
+    }
+}
+
 namespace wgc = winrt::Windows::Graphics::Capture;
 namespace dx = winrt::Windows::Graphics::DirectX;
 namespace d3d = winrt::Windows::Graphics::DirectX::Direct3D11;
@@ -32,6 +44,13 @@ struct WindowsGraphicsCapture::Impl
     std::atomic<std::uint64_t> framesReceived{ 0 };
     std::atomic<UINT> frameWidth{ 0 };
     std::atomic<UINT> frameHeight{ 0 };
+    LARGE_INTEGER qpcFrequency{};
+    std::atomic<std::uint64_t> callbackTicksTotal{ 0 };
+    std::atomic<std::uint64_t> callbackCount{ 0 };
+    std::atomic<std::uint64_t> callbackTicksMaximum{ 0 };
+    std::atomic<std::uint64_t> frameIntervalTicksTotal{ 0 };
+    std::atomic<std::uint64_t> frameIntervalCount{ 0 };
+    std::atomic<std::uint64_t> lastFrameQpc{ 0 };
     bool apartmentInitialised = false;
 };
 
@@ -64,6 +83,7 @@ bool WindowsGraphicsCapture::Start(
     {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
         impl_->apartmentInitialised = true;
+        QueryPerformanceFrequency(&impl_->qpcFrequency);
         impl_->device = d3dDevice;
         impl_->context = context;
 
@@ -143,6 +163,8 @@ bool WindowsGraphicsCapture::Start(
             [this](const wgc::Direct3D11CaptureFramePool& sender,
                 const winrt::Windows::Foundation::IInspectable&)
             {
+                LARGE_INTEGER callbackStart{};
+                QueryPerformanceCounter(&callbackStart);
                 try
                 {
                     // If capture processing ever falls behind, discard stale queued
@@ -155,6 +177,18 @@ bool WindowsGraphicsCapture::Start(
                     while (auto newerFrame = sender.TryGetNextFrame())
                     {
                         frame = std::move(newerFrame);
+                    }
+
+                    LARGE_INTEGER frameQpc{};
+                    QueryPerformanceCounter(&frameQpc);
+                    const auto previousFrameQpc = impl_->lastFrameQpc.exchange(
+                        static_cast<std::uint64_t>(frameQpc.QuadPart), std::memory_order_relaxed);
+                    if (previousFrameQpc != 0 && frameQpc.QuadPart > static_cast<LONGLONG>(previousFrameQpc))
+                    {
+                        impl_->frameIntervalTicksTotal.fetch_add(
+                            static_cast<std::uint64_t>(frameQpc.QuadPart) - previousFrameQpc,
+                            std::memory_order_relaxed);
+                        impl_->frameIntervalCount.fetch_add(1, std::memory_order_relaxed);
                     }
 
                     {
@@ -202,6 +236,17 @@ bool WindowsGraphicsCapture::Start(
                         impl_->frameWidth.store(width);
                         impl_->frameHeight.store(height);
                         impl_->framesReceived.fetch_add(1);
+                    }
+
+                    LARGE_INTEGER callbackEnd{};
+                    QueryPerformanceCounter(&callbackEnd);
+                    if (callbackEnd.QuadPart >= callbackStart.QuadPart)
+                    {
+                        const auto elapsed = static_cast<std::uint64_t>(
+                            callbackEnd.QuadPart - callbackStart.QuadPart);
+                        impl_->callbackTicksTotal.fetch_add(elapsed, std::memory_order_relaxed);
+                        impl_->callbackCount.fetch_add(1, std::memory_order_relaxed);
+                        UpdateMaximum(impl_->callbackTicksMaximum, elapsed);
                     }
                 }
                 catch (const winrt::hresult_error& exception)
@@ -257,6 +302,12 @@ void WindowsGraphicsCapture::Stop() noexcept
     impl_->framesReceived.store(0);
     impl_->frameWidth.store(0);
     impl_->frameHeight.store(0);
+    impl_->callbackTicksTotal.store(0);
+    impl_->callbackCount.store(0);
+    impl_->callbackTicksMaximum.store(0);
+    impl_->frameIntervalTicksTotal.store(0);
+    impl_->frameIntervalCount.store(0);
+    impl_->lastFrameQpc.store(0);
 
     if (impl_->apartmentInitialised)
     {
@@ -268,6 +319,32 @@ void WindowsGraphicsCapture::Stop() noexcept
 std::uint64_t WindowsGraphicsCapture::FramesReceived() const noexcept
 {
     return impl_->framesReceived.load();
+}
+
+double WindowsGraphicsCapture::AverageCallbackMs() const noexcept
+{
+    const auto count = impl_->callbackCount.load(std::memory_order_relaxed);
+    const auto frequency = impl_->qpcFrequency.QuadPart;
+    if (count == 0 || frequency <= 0) return 0.0;
+    return (static_cast<double>(impl_->callbackTicksTotal.load(std::memory_order_relaxed))
+        * 1000.0) / (static_cast<double>(frequency) * static_cast<double>(count));
+}
+
+double WindowsGraphicsCapture::MaximumCallbackMs() const noexcept
+{
+    const auto frequency = impl_->qpcFrequency.QuadPart;
+    if (frequency <= 0) return 0.0;
+    return (static_cast<double>(impl_->callbackTicksMaximum.load(std::memory_order_relaxed))
+        * 1000.0) / static_cast<double>(frequency);
+}
+
+double WindowsGraphicsCapture::AverageFrameIntervalMs() const noexcept
+{
+    const auto count = impl_->frameIntervalCount.load(std::memory_order_relaxed);
+    const auto frequency = impl_->qpcFrequency.QuadPart;
+    if (count == 0 || frequency <= 0) return 0.0;
+    return (static_cast<double>(impl_->frameIntervalTicksTotal.load(std::memory_order_relaxed))
+        * 1000.0) / (static_cast<double>(frequency) * static_cast<double>(count));
 }
 
 UINT WindowsGraphicsCapture::FrameWidth() const noexcept
