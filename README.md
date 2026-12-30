@@ -10,15 +10,15 @@ Mosaic combines screens from independent computers into one configurable workspa
 
 - Full-screen or windowed Host output on a selected display.
 - Local Host display capture using Windows Graphics Capture.
-- Remote Agent primary-display capture using Windows Graphics Capture.
+- Remote Agent primary-display capture using Windows Graphics Capture, including the Agent's visible cursor.
 - WIC software JPEG encoding on the Agent and MJPEG frame transport over TCP.
 - WIC JPEG decoding and Direct3D texture upload on the Host.
-- Remote feed composited into the default remote-laptop region.
+- Default picture-in-picture layout: Host desktop fills the canvas; laptop occupies a large 16:9 panel in the upper-right.
 - One Agent connection at a time; target rate is approximately 10 frames per second.
 
 The current video path uses GPU-to-CPU readback and synchronous software JPEG encoding. CPU use, image quality, bandwidth, and end-to-end latency must be tested on the actual machines and network. Hardware H.264 and a bounded asynchronous pipeline are planned improvements.
 
-The first usable version is view-only. Remote keyboard/mouse control, audio routing, automatic device discovery, saved profiles, and multiple remote sources are later milestones.
+The current version displays the remote cursor but does not forward mouse or keyboard input to the laptop. Remote input control, audio routing, automatic device discovery, saved profiles, and multiple remote sources are later milestones.
 
 ## Run Mosaic
 
@@ -37,7 +37,7 @@ The Host listens for one Agent on TCP 47832. It uses the primary display by defa
 .\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-Replace `1` with the TV's zero-based display index. Add `--windowed` for a resizable preview. Press **Escape** to exit.
+Replace `1` with the TV's zero-based display index. Add `--windowed` for a resizable preview. Press **Ctrl+Alt+M** to minimise/restore Mosaic and access the Host desktop; press **Escape** to exit.
 
 ### 2. Start the Agent on the laptop
 
