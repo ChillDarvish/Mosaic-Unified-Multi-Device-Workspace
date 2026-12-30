@@ -298,7 +298,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
 
     state.rendererReady = true;
 
-    if (!state.capture.Start(window, targetMonitor.handle, state.renderer.GetDevice(), error))
+    if (!state.capture.Start(window, targetMonitor.handle, state.renderer.GetDevice(), state.renderer.GetContext(), error))
     {
         MessageBoxW(window, error.c_str(),
             L"Mosaic - Desktop capture failed", MB_OK | MB_ICONERROR);
@@ -328,7 +328,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             continue;
         }
 
-        state.renderer.Render();
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> latestFrame;
+        state.capture.GetLatestFrame(latestFrame.GetAddressOf());
+        state.renderer.Render(latestFrame.Get());
 
         const ULONGLONG now = GetTickCount64();
         if (now - lastTitleUpdate >= 1000)
