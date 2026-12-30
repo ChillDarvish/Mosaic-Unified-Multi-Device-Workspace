@@ -9,6 +9,7 @@ endif()
 add_executable(mosaic-host WIN32
     src/host/main.cpp
     src/host/d3d11_renderer.cpp
+    src/host/windows_graphics_capture.cpp
 )
 
 target_compile_features(mosaic-host PRIVATE cxx_std_20)
@@ -26,6 +27,7 @@ target_link_libraries(mosaic-host PRIVATE
     d3d11
     dxgi
     d3dcompiler
+    windowsapp
 )
 
 if(MSVC)
