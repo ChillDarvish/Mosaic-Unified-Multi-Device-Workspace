@@ -74,7 +74,8 @@ bool WindowsGraphicsCapture::Start(
     HMONITOR targetMonitor,
     ID3D11Device* d3dDevice,
     ID3D11DeviceContext* context,
-    std::wstring& error)
+    std::wstring& error,
+    bool captureCursor)
 {
     Stop();
 
@@ -289,9 +290,9 @@ bool WindowsGraphicsCapture::Start(
             });
 
         impl_->session = impl_->framePool.CreateCaptureSession(item);
-        // The Host window already receives the real Windows cursor. Including the
-        // captured cursor as well creates a second cursor and visible trails.
-        impl_->session.IsCursorCaptureEnabled(false);
+        // The Host keeps the OS cursor. Remote Agents enable cursor capture so
+        // their pointer is visible in the streamed desktop image.
+        impl_->session.IsCursorCaptureEnabled(captureCursor);
         impl_->session.StartCapture();
         return true;
     }
