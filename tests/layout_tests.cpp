@@ -22,10 +22,17 @@ int main()
     using namespace mosaic::layout;
 
     auto layout = CreateDefaultLayout();
-    Check(Validate(layout), "accept the built-in asymmetric layout");
-    Check(layout.regions.size() == 3, "provide three initial layout regions");
+    Check(Validate(layout), "accept the built-in picture-in-picture layout");
+    Check(layout.regions.size() == 2, "provide Host and laptop regions");
     Check(layout.regions.front().sourceId == "host-desktop",
-        "place the Host desktop in the primary region");
+        "place the Host desktop in the background region");
+    Check(layout.regions.front().bounds.width == 1.0f
+        && layout.regions.front().bounds.height == 1.0f,
+        "use the full canvas for the Host desktop");
+    Check(layout.regions[1].sourceId == "remote-laptop"
+        && layout.regions[1].bounds.width >= 0.5f
+        && layout.regions[1].bounds.height >= 0.5f,
+        "give the laptop a large picture-in-picture region");
 
     auto duplicateId = layout;
     duplicateId.regions[1].id = duplicateId.regions[0].id;
