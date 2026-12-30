@@ -11,11 +11,19 @@ These are short experiments to settle risky choices before building product feat
 - survive display resolution changes;
 - expose layout rectangles as data rather than hard-coded draw calls.
 
-## S2 — Self-capture behaviour
+## S2 — Windows Graphics Capture probe
 
-On the Host PC, compare Windows Graphics Capture and Desktop Duplication for capturing the display that Mosaic is rendering to.
+**Initial implementation exists.** The Host now starts a Windows Graphics Capture session for the selected monitor using the Host's existing D3D11 device. It counts acquired frames and reports the captured dimensions in the window title.
 
-Test whether setting `WDA_EXCLUDEFROMCAPTURE` on the Mosaic top-level window removes it from the captured image. The Windows API documents this flag as supported from Windows 10 version 2004. Still test the exact capture API and driver combination rather than treating the flag as a universal guarantee.
+The Host sets `WDA_EXCLUDEFROMCAPTURE` on its output window before starting the capture session. This is intended to prevent recursive capture, but it must be verified on the actual Windows 10 Host and GPU driver. A successful CI build does not prove that the API works at runtime.
+
+Next checks:
+
+- Confirm the frame counter advances on the Host PC.
+- Confirm the reported dimensions match the selected monitor.
+- Inspect the captured frame content in the next renderer integration step.
+- Verify the Mosaic output window is absent from captured content.
+- Compare Desktop Duplication only if WGC proves unsuitable or too costly.
 
 ## S3 — Video pipeline and codec
 
