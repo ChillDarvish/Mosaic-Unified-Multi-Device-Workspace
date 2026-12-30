@@ -12,10 +12,11 @@ class D3D11Renderer final
 public:
     bool Initialise(HWND window, std::wstring& error);
     bool Resize(UINT width, UINT height);
-    void Render();
+    void Render(ID3D11ShaderResourceView* desktopTexture = nullptr);
 
     [[nodiscard]] bool IsReady() const noexcept;
     [[nodiscard]] ID3D11Device* GetDevice() const noexcept;
+    [[nodiscard]] ID3D11DeviceContext* GetContext() const noexcept;
 
 private:
     bool CreateRenderTarget();
@@ -27,7 +28,7 @@ private:
         float height,
         float red,
         float green,
-        float blue);
+        float blue, bool useTexture);
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
@@ -36,6 +37,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constantsBuffer_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> samplerState_;
 
     UINT width_ = 0;
     UINT height_ = 0;
