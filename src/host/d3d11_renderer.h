@@ -5,6 +5,8 @@
 #include <dxgi1_3.h>
 #include <wrl/client.h>
 
+#include "layout.h"
+
 #include <string>
 
 class D3D11Renderer final
@@ -14,6 +16,7 @@ public:
     bool Resize(UINT width, UINT height);
     void Render(ID3D11ShaderResourceView* desktopTexture = nullptr, bool singleSource = false);
     [[nodiscard]] bool WaitForFrame() const noexcept;
+    [[nodiscard]] bool SetLayout(const mosaic::layout::Layout& layout);
 
     [[nodiscard]] bool IsReady() const noexcept;
     [[nodiscard]] ID3D11Device* GetDevice() const noexcept;
@@ -32,6 +35,8 @@ private:
         float red,
         float green,
         float blue, bool useTexture);
+
+    mosaic::layout::Layout layout_ = mosaic::layout::CreateDefaultLayout();
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
