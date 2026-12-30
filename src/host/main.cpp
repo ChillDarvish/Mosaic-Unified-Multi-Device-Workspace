@@ -249,7 +249,7 @@ namespace
                         ReleaseCapture();
                     return 0;
                 }
-                if (!inside && !captured) state->remoteControl = false;
+                if (!inside && !captured && message != WM_MOUSEMOVE) state->remoteControl = false;
             }
             break;
 
