@@ -37,7 +37,7 @@ The Host listens for one Agent on TCP 47832. It uses the primary display by defa
 .\build\Release\mosaic-host.exe --fullscreen --display 1
 ~~~
 
-Replace `1` with the TV's zero-based display index. Add `--windowed` for a resizable preview. Press **Ctrl+Alt+M** to minimise/restore Mosaic and access the Host desktop; press **Escape** to exit.
+Replace `1` with the TV's zero-based display index. Add `--windowed` for a resizable preview. Press **F8** to toggle remote-control mode (keyboard input is sent to the laptop while active; mouse input is sent when the pointer is over the laptop panel). Press F8 again to return to local control. **Ctrl+Alt+M** minimises/restores Mosaic to access the Host desktop; **Escape** exits.
 
 ### 2. Start the Agent on the laptop
 
@@ -79,7 +79,7 @@ The GitHub Actions workflow builds Debug and Release and uploads both `mosaic-ho
 
 - **Mosaic Host:** owns local capture, TCP receiving, JPEG decoding, layout, and final composition.
 - **Mosaic Agent:** captures its primary display, encodes JPEG frames, and sends them to the Host.
-- **Shared protocol:** defines versioned packet framing, handshake, heartbeat, and VideoFrame metadata.
+- **Shared protocol:** defines versioned packet framing, handshake, heartbeat, VideoFrame metadata, and validated Host-to-Agent input events.
 - **Shared layout:** defines normalised region geometry and fit modes independently of the renderer.
 - **Renderer:** composes local and remote source textures into layout regions.
 
