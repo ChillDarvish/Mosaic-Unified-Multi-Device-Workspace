@@ -1,0 +1,340 @@
+#include "d3d11_renderer.h"
+
+#include <d3dcompiler.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace
+{
+    struct DrawConstants
+    {
+        float rectangle[4];
+        float tint[4];
+    };
+
+    constexpr char ShaderSource[] = R"(
+cbuffer DrawConstants : register(b0)
+{
+    float4 rectangle;
+    float4 tint;
+};
+
+struct VertexOutput
+{
+    float4 position : SV_POSITION;
+    float4 colour : COLOR0;
+};
+
+VertexOutput VSMain(uint vertexId : SV_VertexID)
+{
+    const float2 corners[4] =
+    {
+        float2(0.0, 0.0),
+        float2(1.0, 0.0),
+        float2(0.0, 1.0),
+        float2(1.0, 1.0)
+    };
+
+    const float2 localPosition = corners[vertexId];
+    const float2 screenPosition = rectangle.xy + localPosition * rectangle.zw;
+
+    VertexOutput output;
+    output.position = float4(
+        screenPosition.x * 2.0 - 1.0,
+        1.0 - screenPosition.y * 2.0,
+        0.0,
+        1.0);
+    output.colour = tint;
+    return output;
+}
+
+float4 PSMain(VertexOutput input) : SV_TARGET
+{
+    return input.colour;
+}
+)";
+
+    void WriteShaderDiagnostics(ID3DBlob* diagnostics)
+    {
+        if (diagnostics != nullptr && diagnostics->GetBufferPointer() != nullptr)
+        {
+            OutputDebugStringA(
+                static_cast<const char*>(diagnostics->GetBufferPointer()));
+        }
+    }
+}
+
+bool D3D11Renderer::Initialise(HWND window, std::wstring& error)
+{
+    RECT clientRectangle{};
+    if (!GetClientRect(window, &clientRectangle))
+    {
+        error = L"Could not read the Host window dimensions.";
+        return false;
+    }
+
+    width_ = static_cast<UINT>(clientRectangle.right - clientRectangle.left);
+    height_ = static_cast<UINT>(clientRectangle.bottom - clientRectangle.top);
+
+    if (width_ == 0 || height_ == 0)
+    {
+        error = L"The Host window has an invalid size.";
+        return false;
+    }
+
+    DXGI_SWAP_CHAIN_DESC swapChainDescription{};
+    swapChainDescription.BufferDesc.Width = width_;
+    swapChainDescription.BufferDesc.Height = height_;
+    swapChainDescription.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    swapChainDescription.SampleDesc.Count = 1;
+    swapChainDescription.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    swapChainDescription.BufferCount = 2;
+    swapChainDescription.OutputWindow = window;
+    swapChainDescription.Windowed = TRUE;
+    swapChainDescription.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+
+    constexpr D3D_FEATURE_LEVEL requestedFeatureLevels[] =
+    {
+        D3D_FEATURE_LEVEL_11_0
+    };
+
+    D3D_FEATURE_LEVEL createdFeatureLevel{};
+    const HRESULT deviceResult = D3D11CreateDeviceAndSwapChain(
+        nullptr,
+        D3D_DRIVER_TYPE_HARDWARE,
+        nullptr,
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+        requestedFeatureLevels,
+        static_cast<UINT>(std::size(requestedFeatureLevels)),
+        D3D11_SDK_VERSION,
+        &swapChainDescription,
+        swapChain_.GetAddressOf(),
+        device_.GetAddressOf(),
+        &createdFeatureLevel,
+        context_.GetAddressOf());
+
+    if (FAILED(deviceResult))
+    {
+        error = L"Direct3D 11 device creation failed. Check the graphics driver.";
+        return false;
+    }
+
+    Microsoft::WRL::ComPtr<ID3DBlob> vertexBytecode;
+    Microsoft::WRL::ComPtr<ID3DBlob> pixelBytecode;
+    Microsoft::WRL::ComPtr<ID3DBlob> diagnostics;
+
+    HRESULT result = D3DCompile(
+        ShaderSource,
+        sizeof(ShaderSource) - 1,
+        "MosaicTestShader",
+        nullptr,
+        nullptr,
+        "VSMain",
+        "vs_4_0",
+        D3DCOMPILE_ENABLE_STRICTNESS,
+        0,
+        vertexBytecode.GetAddressOf(),
+        diagnostics.GetAddressOf());
+
+    if (FAILED(result))
+    {
+        WriteShaderDiagnostics(diagnostics.Get());
+        error = L"Could not compile the Direct3D vertex shader.";
+        return false;
+    }
+
+    diagnostics.Reset();
+    result = D3DCompile(
+        ShaderSource,
+        sizeof(ShaderSource) - 1,
+        "MosaicTestShader",
+        nullptr,
+        nullptr,
+        "PSMain",
+        "ps_4_0",
+        D3DCOMPILE_ENABLE_STRICTNESS,
+        0,
+        pixelBytecode.GetAddressOf(),
+        diagnostics.GetAddressOf());
+
+    if (FAILED(result))
+    {
+        WriteShaderDiagnostics(diagnostics.Get());
+        error = L"Could not compile the Direct3D pixel shader.";
+        return false;
+    }
+
+    result = device_->CreateVertexShader(
+        vertexBytecode->GetBufferPointer(),
+        vertexBytecode->GetBufferSize(),
+        nullptr,
+        vertexShader_.GetAddressOf());
+
+    if (FAILED(result))
+    {
+        error = L"Could not create the Direct3D vertex shader.";
+        return false;
+    }
+
+    result = device_->CreatePixelShader(
+        pixelBytecode->GetBufferPointer(),
+        pixelBytecode->GetBufferSize(),
+        nullptr,
+        pixelShader_.GetAddressOf());
+
+    if (FAILED(result))
+    {
+        error = L"Could not create the Direct3D pixel shader.";
+        return false;
+    }
+
+    D3D11_BUFFER_DESC constantsDescription{};
+    constantsDescription.ByteWidth = sizeof(DrawConstants);
+    constantsDescription.Usage = D3D11_USAGE_DEFAULT;
+    constantsDescription.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+
+    result = device_->CreateBuffer(
+        &constantsDescription,
+        nullptr,
+        constantsBuffer_.GetAddressOf());
+
+    if (FAILED(result))
+    {
+        error = L"Could not create the renderer's constants buffer.";
+        return false;
+    }
+
+    if (!CreateRenderTarget())
+    {
+        error = L"Could not create the Direct3D render target.";
+        return false;
+    }
+
+    return true;
+}
+
+bool D3D11Renderer::CreateRenderTarget()
+{
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
+
+    const HRESULT result = swapChain_->GetBuffer(
+        0,
+        IID_PPV_ARGS(backBuffer.GetAddressOf()));
+
+    if (FAILED(result))
+    {
+        return false;
+    }
+
+    return SUCCEEDED(device_->CreateRenderTargetView(
+        backBuffer.Get(),
+        nullptr,
+        renderTarget_.GetAddressOf()));
+}
+
+bool D3D11Renderer::Resize(UINT width, UINT height)
+{
+    if (!swapChain_ || width == 0 || height == 0)
+    {
+        return false;
+    }
+
+    if (width == width_ && height == height_)
+    {
+        return true;
+    }
+
+    renderTarget_.Reset();
+
+    const HRESULT resizeResult = swapChain_->ResizeBuffers(
+        0,
+        width,
+        height,
+        DXGI_FORMAT_UNKNOWN,
+        0);
+
+    if (FAILED(resizeResult))
+    {
+        return false;
+    }
+
+    width_ = width;
+    height_ = height;
+    return CreateRenderTarget();
+}
+
+void D3D11Renderer::DrawRegion(
+    float x,
+    float y,
+    float width,
+    float height,
+    float red,
+    float green,
+    float blue)
+{
+    const DrawConstants constants{
+        {x, y, width, height},
+        {red, green, blue, 1.0f}
+    };
+
+    context_->UpdateSubresource(
+        constantsBuffer_.Get(),
+        0,
+        nullptr,
+        &constants,
+        0,
+        0);
+
+    context_->Draw(4, 0);
+}
+
+void D3D11Renderer::Render()
+{
+    if (!IsReady())
+    {
+        return;
+    }
+
+    constexpr float background[] = {0.035f, 0.04f, 0.05f, 1.0f};
+    context_->OMSetRenderTargets(1, renderTarget_.GetAddressOf(), nullptr);
+    context_->ClearRenderTargetView(renderTarget_.Get(), background);
+
+    const D3D11_VIEWPORT viewport{
+        0.0f,
+        0.0f,
+        static_cast<float>(width_),
+        static_cast<float>(height_),
+        0.0f,
+        1.0f
+    };
+
+    context_->RSSetViewports(1, &viewport);
+    context_->IASetInputLayout(nullptr);
+    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    context_->VSSetShader(vertexShader_.Get(), nullptr, 0);
+    context_->PSSetShader(pixelShader_.Get(), nullptr, 0);
+
+    ID3D11Buffer* constantsBuffer = constantsBuffer_.Get();
+    context_->VSSetConstantBuffers(0, 1, &constantsBuffer);
+    context_->PSSetConstantBuffers(0, 1, &constantsBuffer);
+
+    // Large primary region, plus two smaller right-hand regions.
+    DrawRegion(0.035f, 0.055f, 0.615f, 0.89f, 0.20f, 0.34f, 0.48f);
+    DrawRegion(0.685f, 0.055f, 0.28f, 0.415f, 0.38f, 0.34f, 0.25f);
+    DrawRegion(0.685f, 0.53f, 0.28f, 0.415f, 0.34f, 0.25f, 0.38f);
+
+    swapChain_->Present(1, 0);
+}
+
+bool D3D11Renderer::IsReady() const noexcept
+{
+    return device_ != nullptr
+        && context_ != nullptr
+        && swapChain_ != nullptr
+        && renderTarget_ != nullptr
+        && vertexShader_ != nullptr
+        && pixelShader_ != nullptr
+        && constantsBuffer_ != nullptr;
+}
