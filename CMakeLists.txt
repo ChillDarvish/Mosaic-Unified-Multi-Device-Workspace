@@ -89,6 +89,22 @@ if(BUILD_TESTING)
     target_compile_features(mosaic-tcp-tests PRIVATE cxx_std_20)
     target_link_libraries(mosaic-tcp-tests PRIVATE mosaic-shared)
     add_test(NAME mosaic-tcp-tests COMMAND mosaic-tcp-tests)
+
+    add_executable(mosaic-remote-server-tests
+        tests/remote_server_tests.cpp
+        src/host/remote_server.cpp
+    )
+    target_compile_features(mosaic-remote-server-tests PRIVATE cxx_std_20)
+    target_compile_definitions(mosaic-remote-server-tests PRIVATE
+        WIN32_LEAN_AND_MEAN
+        NOMINMAX
+        UNICODE
+        _UNICODE
+        WINVER=0x0A00
+        _WIN32_WINNT=0x0A00
+    )
+    target_link_libraries(mosaic-remote-server-tests PRIVATE mosaic-shared)
+    add_test(NAME mosaic-remote-server-tests COMMAND mosaic-remote-server-tests)
 endif()
 
 if(MSVC)
@@ -102,7 +118,7 @@ if(MSVC)
     endforeach()
 
     if(BUILD_TESTING)
-        foreach(target mosaic-protocol-tests mosaic-layout-tests mosaic-tcp-tests)
+        foreach(target mosaic-protocol-tests mosaic-layout-tests mosaic-tcp-tests mosaic-remote-server-tests)
             target_compile_options(${target} PRIVATE
                 /W4
                 /permissive-
