@@ -33,6 +33,7 @@ public:
     [[nodiscard]] UINT FrameHeight() const noexcept;
     void GetLatestFrame(ID3D11ShaderResourceView** view) const noexcept;
     void GetLatestTexture(ID3D11Texture2D** texture) const noexcept;
+    [[nodiscard]] bool CopyLatestFrameTo(ID3D11Texture2D* destination) const noexcept;
 
 private:
     struct Impl;
