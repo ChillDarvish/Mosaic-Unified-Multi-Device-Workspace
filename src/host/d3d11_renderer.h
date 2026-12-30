@@ -16,6 +16,8 @@ public:
 
     [[nodiscard]] bool IsReady() const noexcept;
     [[nodiscard]] ID3D11Device* GetDevice() const noexcept;
+    [[nodiscard]] UINT OutputWidth() const noexcept;
+    [[nodiscard]] UINT OutputHeight() const noexcept;
     [[nodiscard]] ID3D11DeviceContext* GetContext() const noexcept;
 
 private:
