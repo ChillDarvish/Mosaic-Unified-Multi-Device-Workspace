@@ -45,7 +45,9 @@ Responsibilities:
 
 ### Mosaic Agent
 
-Responsibilities:
+The current `mosaic-agent.exe` is a protocol smoke test. It connects to the Host, sends a Hello with its device ID and display dimensions, receives Welcome, measures one Ping/Pong round trip, then sends Goodbye. It advertises no codec because encoding is not implemented.
+
+Eventual responsibilities:
 
 - Let the user select a display or application window to share.
 - Capture frames without blocking the UI.
@@ -63,11 +65,11 @@ The protocol should describe:
 - Connection health and capability negotiation.
 - Future input-routing and audio messages (not implemented in the first milestone).
 
-Keep the protocol independent of the UI and renderer. The current implementation establishes only a versioned, length-prefixed packet header; payload schemas, sockets, pairing, and authentication remain unimplemented. The first transport prototype must be restricted to a trusted local network. Authenticated pairing and encrypted transport are required before a general release.
+Keep the protocol independent of the UI and renderer. The implementation now has a versioned packet header, Hello/Welcome/VideoFrame payload schemas, and an opt-in TCP control channel. The Agent can connect, negotiate a no-codec session, exchange Ping/Pong, and disconnect. Video payload transfer/decoding, authenticated pairing, and encryption remain unimplemented. The listener binds to all IPv4 interfaces and has no authentication; it must stay disabled unless explicitly used on a trusted private LAN. Never expose it through port forwarding.
 
 ## Capture and rendering
 
-The current Host opens a Win32 window, creates a Direct3D 11 device, captures the selected monitor with Windows Graphics Capture, and samples the newest captured frame as a GPU texture in the compositor. The two remote regions remain placeholders. A versioned wire header is implemented and tested, but no Agent connection or remote video stream exists yet.
+The current Host opens a Win32 window, creates a Direct3D 11 device, captures the selected monitor with Windows Graphics Capture, and samples the newest captured frame as a GPU texture in the compositor. The two remote regions remain placeholders. With `--listen`, the Host accepts a TCP Agent connection and performs Hello/Welcome plus Ping/Pong; the Agent currently sends no video.
 
 The preferred eventual frame path is GPU-resident where possible:
 
