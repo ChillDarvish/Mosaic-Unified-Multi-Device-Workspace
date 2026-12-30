@@ -23,10 +23,11 @@
 
 ## M2 — Local screen capture
 
-- [ ] Prototype Windows Graphics Capture and Desktop Duplication.
-- [ ] Test capturing a selected Host display/window.
-- [ ] Exclude the Mosaic output window from the captured source and verify that no recursive image appears.
-- [ ] Measure capture cost and frame pacing.
+- [x] Add a Windows Graphics Capture probe for the selected Host display.
+- [x] Start capture using the Host Direct3D 11 device and count acquired frames.
+- [x] Request exclusion of the Mosaic output window with `WDA_EXCLUDEFROMCAPTURE`.
+- [ ] Verify frame acquisition, dimensions, and self-exclusion on the actual Host PC.
+- [ ] Pass captured GPU textures into the compositor and measure frame pacing.
 
 **Exit condition:** the Host desktop appears as a live source without capturing the Mosaic output window.
 
