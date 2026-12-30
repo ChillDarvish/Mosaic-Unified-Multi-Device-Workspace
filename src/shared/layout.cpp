@@ -7,28 +7,23 @@ namespace mosaic::layout
     Layout CreateDefaultLayout()
     {
         Layout layout;
-        layout.name = "Asymmetric desktop";
+        layout.name = "Side-by-side workspace";
+        // Use the entire canvas and give the remote laptop enough area to be
+        // genuinely usable. The divider can become adjustable in the next UI pass.
         layout.regions = {
             {
                 "primary",
                 std::string(kHostDesktopSourceId),
-                {0.035f, 0.055f, 0.615f, 0.89f},
+                {0.0f, 0.0f, 0.54f, 1.0f},
                 FitMode::Contain,
                 0
             },
             {
-                "remote-top",
                 "remote-laptop",
-                {0.685f, 0.055f, 0.28f, 0.415f},
+                "remote-laptop",
+                {0.54f, 0.0f, 0.46f, 1.0f},
                 FitMode::Contain,
                 1
-            },
-            {
-                "remote-bottom",
-                "remote-secondary",
-                {0.685f, 0.53f, 0.28f, 0.415f},
-                FitMode::Contain,
-                2
             }
         };
         return layout;
