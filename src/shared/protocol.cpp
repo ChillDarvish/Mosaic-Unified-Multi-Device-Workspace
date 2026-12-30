@@ -72,6 +72,54 @@ namespace mosaic::protocol
         }
     }
 
+    bool EncodeVideoFramePrefix(
+        const VideoFrameDescriptor& descriptor,
+        EncodedVideoFramePrefix& encoded) noexcept
+    {
+        const auto codec = static_cast<std::uint16_t>(descriptor.codec);
+        if ((codec != static_cast<std::uint16_t>(VideoCodec::H264)
+                && codec != static_cast<std::uint16_t>(VideoCodec::Mjpeg))
+            || descriptor.width == 0 || descriptor.height == 0
+            || descriptor.width > kMaximumVideoDimension
+            || descriptor.height > kMaximumVideoDimension)
+            return false;
+
+        encoded[0] = std::byte{static_cast<unsigned char>(codec >> 8)};
+        encoded[1] = std::byte{static_cast<unsigned char>(codec & 0xFF)};
+        encoded[2] = std::byte{static_cast<unsigned char>(descriptor.flags >> 8)};
+        encoded[3] = std::byte{static_cast<unsigned char>(descriptor.flags & 0xFF)};
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            const auto shift = static_cast<unsigned int>((3 - i) * 8);
+            encoded[4 + i] = std::byte{static_cast<unsigned char>((descriptor.width >> shift) & 0xFF)};
+            encoded[8 + i] = std::byte{static_cast<unsigned char>((descriptor.height >> shift) & 0xFF)};
+        }
+        return true;
+    }
+
+    bool DecodeVideoFramePrefix(
+        std::span<const std::byte> encoded,
+        VideoFrameDescriptor& descriptor) noexcept
+    {
+        if (encoded.size() < kVideoFramePrefixSize)
+            return false;
+
+        const auto codec = ReadU16(encoded, 0);
+        const auto width = ReadU32(encoded, 4);
+        const auto height = ReadU32(encoded, 8);
+        if ((codec != static_cast<std::uint16_t>(VideoCodec::H264)
+                && codec != static_cast<std::uint16_t>(VideoCodec::Mjpeg))
+            || width == 0 || height == 0
+            || width > kMaximumVideoDimension || height > kMaximumVideoDimension)
+            return false;
+
+        descriptor.codec = static_cast<VideoCodec>(codec);
+        descriptor.flags = ReadU16(encoded, 2);
+        descriptor.width = width;
+        descriptor.height = height;
+        return true;
+    }
+
     bool EncodeHeader(const PacketHeader& header, EncodedHeader& encoded) noexcept
     {
         const auto type = static_cast<std::uint16_t>(header.type);
