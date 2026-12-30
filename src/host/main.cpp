@@ -1,5 +1,6 @@
 #include "d3d11_renderer.h"
 #include "windows_graphics_capture.h"
+#include "network_server.h"
 
 #include <windows.h>
 
@@ -332,6 +333,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         return 1;
     }
 
+    HostNetworkServer networkServer;
+    std::string networkError;
+    if (!networkServer.Start(47832, networkError))
+        MessageBoxA(window, networkError.c_str(), "Mosaic network listener unavailable", MB_OK | MB_ICONWARNING);
+
     MSG message{};
     std::uint64_t lastDisplayedFrameCount = 0;
     ULONGLONG lastTitleUpdate = 0;
@@ -349,6 +355,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         {
             if (message.message == WM_QUIT)
             {
+                networkServer.Stop();
                 return static_cast<int>(message.wParam);
             }
 
@@ -418,7 +425,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
                 << state.capture.MaximumCallbackFrameAgeMs() << L" ms (session) | frame age DWM->render avg/max "
                 << (frameAgeSampleCount == 0 ? 0.0 : frameAgeMsTotal / static_cast<double>(frameAgeSampleCount))
                 << L"/" << frameAgeMsMaximum << L" ms (last 1s) | render+present avg/max "
-                << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s)";
+                << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s) | Agent "
+                << (networkServer.IsConnected() ? L"connected" : L"waiting on TCP 47832");
             SetWindowTextW(window, title.str().c_str());
 
             lastDisplayedFrameCount = frameCount;
