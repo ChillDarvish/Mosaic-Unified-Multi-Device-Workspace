@@ -1,7 +1,6 @@
 #include "layout.h"
 
 #include <cmath>
-#include <unordered_set>
 
 namespace mosaic::layout
 {
@@ -43,15 +42,16 @@ namespace mosaic::layout
             return false;
         }
 
-        std::unordered_set<std::string> regionIds;
-        regionIds.reserve(layout.regions.size());
-
-        for (const auto& region : layout.regions)
+        for (std::size_t index = 0; index < layout.regions.size(); ++index)
         {
-            if (region.id.empty() || region.sourceId.empty()
-                || !regionIds.insert(region.id).second)
-            {
+            const auto& region = layout.regions[index];
+            if (region.id.empty() || region.sourceId.empty())
                 return false;
+
+            for (std::size_t previous = 0; previous < index; ++previous)
+            {
+                if (layout.regions[previous].id == region.id)
+                    return false;
             }
 
             const auto& bounds = region.bounds;
