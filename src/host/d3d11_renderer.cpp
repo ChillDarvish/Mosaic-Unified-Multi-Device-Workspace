@@ -343,8 +343,54 @@ void D3D11Renderer::Render(ID3D11ShaderResourceView* desktopTexture)
 
     ID3D11ShaderResourceView* view = desktopTexture;
     context_->PSSetShaderResources(0, 1, &view);
-    DrawRegion(0.035f, 0.055f, 0.615f, 0.89f, 1.0f, 1.0f, 1.0f,
-        desktopTexture != nullptr);
+
+    // Fit the captured desktop inside its panel without changing its aspect ratio.
+    // The unused part of the panel remains the cleared background colour.
+    constexpr float panelX = 0.035f;
+    constexpr float panelY = 0.055f;
+    constexpr float panelWidth = 0.615f;
+    constexpr float panelHeight = 0.89f;
+    float fittedX = panelX;
+    float fittedY = panelY;
+    float fittedWidth = panelWidth;
+    float fittedHeight = panelHeight;
+
+    if (desktopTexture != nullptr)
+    {
+        Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+        desktopTexture->GetResource(resource.GetAddressOf());
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+        if (SUCCEEDED(resource.As(&texture)))
+        {
+            D3D11_TEXTURE2D_DESC textureDescription{};
+            texture->GetDesc(&textureDescription);
+            if (textureDescription.Width != 0 && textureDescription.Height != 0)
+            {
+                const float sourceAspect =
+                    static_cast<float>(textureDescription.Width)
+                    / static_cast<float>(textureDescription.Height);
+                const float panelPixelWidth = panelWidth * static_cast<float>(width_);
+                const float panelPixelHeight = panelHeight * static_cast<float>(height_);
+                const float panelAspect = panelPixelWidth / panelPixelHeight;
+
+                if (sourceAspect > panelAspect)
+                {
+                    fittedHeight = (panelPixelWidth / sourceAspect)
+                        / static_cast<float>(height_);
+                    fittedY += (panelHeight - fittedHeight) * 0.5f;
+                }
+                else
+                {
+                    fittedWidth = (panelPixelHeight * sourceAspect)
+                        / static_cast<float>(width_);
+                    fittedX += (panelWidth - fittedWidth) * 0.5f;
+                }
+            }
+        }
+    }
+
+    DrawRegion(fittedX, fittedY, fittedWidth, fittedHeight,
+        1.0f, 1.0f, 1.0f, desktopTexture != nullptr);
 
     // Remote-device panels remain placeholders until Agent streaming is implemented.
     view = nullptr;
