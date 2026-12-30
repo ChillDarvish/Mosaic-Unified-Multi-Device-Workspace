@@ -1,5 +1,6 @@
 #include "d3d11_renderer.h"
 #include "windows_graphics_capture.h"
+#include "remote_server.h"
 
 #include <windows.h>
 
@@ -25,6 +26,7 @@ namespace
     {
         D3D11Renderer renderer;
         WindowsGraphicsCapture capture;
+        RemoteServer remoteServer;
         bool rendererReady = false;
     };
 
@@ -134,6 +136,8 @@ namespace
             L"--fullscreen          Cover the selected display (default)\n"
             L"--windowed            Open a resizable preview window\n"
             L"--single-source       Fill the output with the captured desktop (quality test)\n"
+            L"--listen              Enable the unauthenticated LAN listener (trusted LAN only)\n"
+            L"--port N              Listener port (default 47890; implies --listen)\n"
             L"--help                Show this message",
             L"Mosaic Host", MB_OK | MB_ICONINFORMATION);
     }
@@ -159,6 +163,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
     bool singleSource = false;
     bool listDisplays = false;
     bool displaySpecified = false;
+    bool listenEnabled = false;
+    std::uint16_t listenPort = 47890;
     std::size_t requestedDisplay = 0;
 
     std::wistringstream arguments(commandLine != nullptr ? commandLine : L"");
@@ -181,6 +187,31 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         else if (argument == L"--list-displays")
         {
             listDisplays = true;
+        }
+        else if (argument == L"--listen")
+        {
+            listenEnabled = true;
+        }
+        else if (argument == L"--port")
+        {
+            std::wstring value;
+            if (!(arguments >> value))
+            {
+                ShowUsage();
+                return 2;
+            }
+
+            wchar_t* end = nullptr;
+            const unsigned long parsed = std::wcstoul(value.c_str(), &end, 10);
+            if (end == value.c_str() || *end != L'\\0'
+                || parsed == 0 || parsed > 65535)
+            {
+                ShowUsage();
+                return 2;
+            }
+
+            listenPort = static_cast<std::uint16_t>(parsed);
+            listenEnabled = true;
         }
         else if (argument == L"--display")
         {
@@ -332,6 +363,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         return 1;
     }
 
+    if (listenEnabled && !state.remoteServer.Start(listenPort, error))
+    {
+        MessageBoxW(window, error.c_str(),
+            L"Mosaic - Network listener failed", MB_OK | MB_ICONERROR);
+        DestroyWindow(window);
+        return 1;
+    }
+
     MSG message{};
     std::uint64_t lastDisplayedFrameCount = 0;
     std::uint64_t lastAgedFrameNumber = 0;
@@ -350,6 +389,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         {
             if (message.message == WM_QUIT)
             {
+                state.remoteServer.Stop();
                 return static_cast<int>(message.wParam);
             }
 
@@ -447,6 +487,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             }
             title << L" ms (new frames, last 1s) | render+present avg/max "
                 << renderAverageMs << L"/" << renderMaximumMs << L" ms (last 1s)";
+            if (listenEnabled)
+                title << L" | Network: " << state.remoteServer.Status();
             SetWindowTextW(window, title.str().c_str());
 
             lastDisplayedFrameCount = frameCount;
