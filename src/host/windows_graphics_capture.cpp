@@ -462,3 +462,24 @@ void WindowsGraphicsCapture::GetLatestTexture(ID3D11Texture2D** texture) const n
         *texture = impl_->latestTexture.Get();
     }
 }
+
+bool WindowsGraphicsCapture::CopyLatestFrameTo(ID3D11Texture2D* destination) const noexcept
+{
+    if (destination == nullptr) return false;
+    std::lock_guard<std::mutex> lock(impl_->textureMutex);
+    if (!impl_->latestTexture || !impl_->context) return false;
+
+    D3D11_TEXTURE2D_DESC sourceDesc{}, destinationDesc{};
+    impl_->latestTexture->GetDesc(&sourceDesc);
+    destination->GetDesc(&destinationDesc);
+    if (sourceDesc.Width != destinationDesc.Width
+        || sourceDesc.Height != destinationDesc.Height
+        || sourceDesc.Format != destinationDesc.Format)
+        return false;
+
+    // Queue the GPU copy while holding the same lock used by FrameArrived.
+    // The readback target therefore receives one complete latest frame rather
+    // than racing the capture callback as it updates the shared texture.
+    impl_->context->CopyResource(destination, impl_->latestTexture.Get());
+    return true;
+}
