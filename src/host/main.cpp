@@ -371,8 +371,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             std::wostringstream title;
             title.setf(std::ios::fixed);
             title.precision(1);
-            title << L"Mosaic | " << state.capture.FrameWidth() << L"x"
-                << state.capture.FrameHeight() << L" | Capture " << framesThisSecond
+            title << L"Mosaic | source " << state.capture.FrameWidth() << L"x"
+                << state.capture.FrameHeight() << L" -> output "
+                << state.renderer.OutputWidth() << L"x" << state.renderer.OutputHeight()
+                << L" | Capture " << framesThisSecond
                 << L" FPS (last 1s) | callback avg/max "
                 << state.capture.AverageCallbackMs() << L"/"
                 << state.capture.MaximumCallbackMs() << L" ms (session) | frame interval "
