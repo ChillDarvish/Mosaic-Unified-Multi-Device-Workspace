@@ -20,6 +20,7 @@ public:
     [[nodiscard]] bool Start(std::uint16_t port, std::wstring& error);
     void Stop() noexcept;
     [[nodiscard]] std::wstring Status() const;
+    [[nodiscard]] std::uint16_t Port() const noexcept;
 
 private:
     void Worker() noexcept;
