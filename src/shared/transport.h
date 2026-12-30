@@ -37,6 +37,7 @@ namespace mosaic::transport
             std::vector<std::byte>& payload,
             std::string& error) const;
         [[nodiscard]] bool IsOpen() const noexcept;
+        [[nodiscard]] bool WaitReadable(std::uint32_t timeoutMs) const noexcept;
         void Close() noexcept;
 
     private:
@@ -55,6 +56,7 @@ namespace mosaic::transport
         [[nodiscard]] bool Listen(std::uint16_t port, std::string& error);
         [[nodiscard]] TcpConnection Accept(std::string& error) const;
         [[nodiscard]] bool IsOpen() const noexcept;
+        [[nodiscard]] bool WaitReadable(std::uint32_t timeoutMs) const noexcept;
         [[nodiscard]] std::uint16_t LocalPort() const noexcept;
         void Close() noexcept;
 
