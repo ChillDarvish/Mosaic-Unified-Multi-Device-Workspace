@@ -1,6 +1,7 @@
 #include "layout.h"
 
 #include <iostream>
+#include <limits>
 
 namespace
 {
@@ -43,7 +44,7 @@ int main()
     Check(!Validate(invalidFit), "reject unknown fit modes");
 
     auto nonFinite = layout;
-    nonFinite.regions[0].bounds.x = 0.0f / 0.0f;
+    nonFinite.regions[0].bounds.x = std::numeric_limits<float>::quiet_NaN();
     Check(!Validate(nonFinite), "reject non-finite coordinates");
 
     if (failures != 0)
