@@ -353,6 +353,22 @@ namespace mosaic::net
         return IoResult::Success;
     }
 
+    std::uint16_t TcpListener::BoundPort() const noexcept
+    {
+        if (socket_ == INVALID_SOCKET)
+            return 0;
+
+        sockaddr_in address{};
+        int addressLength = sizeof(address);
+        if (getsockname(socket_, reinterpret_cast<sockaddr*>(&address),
+            &addressLength) == SOCKET_ERROR)
+        {
+            return 0;
+        }
+
+        return ntohs(address.sin_port);
+    }
+
     void TcpListener::Close() noexcept
     {
         if (socket_ != INVALID_SOCKET)
