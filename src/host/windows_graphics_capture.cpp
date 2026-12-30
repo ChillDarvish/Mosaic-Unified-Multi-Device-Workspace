@@ -153,7 +153,7 @@ bool WindowsGraphicsCapture::Start(
                         if (width == 0 || height == 0) return;
 
                         auto access = frame.Surface().as<
-                            ::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
+                            IDirect3DDxgiInterfaceAccess>();
                         Microsoft::WRL::ComPtr<ID3D11Texture2D> source;
                         if (FAILED(access->GetInterface(IID_PPV_ARGS(source.GetAddressOf()))))
                             return;
