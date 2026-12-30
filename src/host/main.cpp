@@ -160,6 +160,9 @@ namespace
                 DestroyWindow(window);
                 return 0;
             }
+            break;
+
+        case WM_KEYUP:
             if (state != nullptr && state->remoteControl && state->networkServer != nullptr
                 && wParam != VK_F8 && wParam != VK_ESCAPE)
             {
