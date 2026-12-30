@@ -131,7 +131,8 @@ namespace
             L"Mosaic Host options:\n\n"
             L"--list-displays       List connected displays\n"
             L"--display N           Select a zero-based display index\n"
-            L"--fullscreen          Cover the selected display\n"
+            L"--fullscreen          Cover the selected display (default)\n"
+            L"--windowed            Open a resizable preview window\n"
             L"--single-source       Fill the output with the captured desktop (quality test)\n"
             L"--help                Show this message",
             L"Mosaic Host", MB_OK | MB_ICONINFORMATION);
@@ -153,7 +154,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
         return 1;
     }
 
-    bool fullscreen = false;
+    // Mosaic is a TV compositor, so the selected display is the default canvas.
+    bool fullscreen = true;
     bool singleSource = false;
     bool listDisplays = false;
     bool displaySpecified = false;
@@ -355,6 +357,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int showCo
             Sleep(50);
             continue;
         }
+
+        // Wait before capturing/rendering the next frame. The flip-model swap
+        // chain is configured for a one-frame maximum queue to minimise latency.
+        if (!state.renderer.WaitForFrame())
+            continue;
 
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> latestFrame;
         state.capture.GetLatestFrame(latestFrame.GetAddressOf());
