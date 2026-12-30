@@ -28,7 +28,8 @@
 - [x] Add a Windows Graphics Capture probe for the selected Host display.
 - [x] Start capture using the Host Direct3D 11 device and count acquired frames.
 - [x] Request exclusion of the Mosaic output window with `WDA_EXCLUDEFROMCAPTURE`.
-- [x] Confirm live capture and source/output dimensions on the Host PC.\n- [ ] Verify self-exclusion across app focus and display changes.
+- [x] Confirm live capture and source/output dimensions on the Host PC.
+- [ ] Verify self-exclusion across app focus and display changes.
 - [x] Pass captured GPU textures into the compositor.
 - [x] Add a one-frame waitable presentation queue to reduce render backlog.
 - [ ] Verify stable frame pacing on the actual Host PC under continuously changing content.
