@@ -264,8 +264,8 @@ bool WindowsGraphicsCapture::Start(
                         impl_->context->CopyResource(impl_->latestTexture.Get(), source.Get());
                         impl_->frameWidth.store(width);
                         impl_->frameHeight.store(height);
-                        impl_->framesReceived.fetch_add(1);
                         impl_->latestFrameSystemTime.store(frameSystemTime, std::memory_order_relaxed);
+                        impl_->framesReceived.fetch_add(1, std::memory_order_relaxed);
                     }
 
                     LARGE_INTEGER callbackEnd{};
@@ -437,14 +437,24 @@ UINT WindowsGraphicsCapture::FrameHeight() const noexcept
     return impl_->frameHeight.load();
 }
 
-void WindowsGraphicsCapture::GetLatestFrame(ID3D11ShaderResourceView** view) const noexcept
+void WindowsGraphicsCapture::GetLatestFrame(
+    ID3D11ShaderResourceView** view,
+    std::uint64_t* frameNumber,
+    std::int64_t* frameSystemTime) const noexcept
 {
     if (view == nullptr) return;
     *view = nullptr;
+    if (frameNumber != nullptr) *frameNumber = 0;
+    if (frameSystemTime != nullptr) *frameSystemTime = 0;
+
     std::lock_guard<std::mutex> lock(impl_->textureMutex);
     if (impl_->latestView)
     {
         impl_->latestView->AddRef();
         *view = impl_->latestView.Get();
+        if (frameNumber != nullptr)
+            *frameNumber = impl_->framesReceived.load(std::memory_order_relaxed);
+        if (frameSystemTime != nullptr)
+            *frameSystemTime = impl_->latestFrameSystemTime.load(std::memory_order_relaxed);
     }
 }
