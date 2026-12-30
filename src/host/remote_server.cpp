@@ -31,21 +31,21 @@ namespace
             / static_cast<long double>(frequency.QuadPart));
     }
 
-    bool ReadHeader(TcpSocket& socket, PacketHeader& header,
+    IoResult ReadHeader(TcpSocket& socket, PacketHeader& header,
         std::uint32_t timeoutMilliseconds, std::wstring& error)
     {
         EncodedHeader encoded{};
         const auto result = socket.ReceiveExact(encoded, timeoutMilliseconds, error);
         if (result != IoResult::Success)
-            return false;
+            return result;
 
         if (!DecodeHeader(encoded, header))
         {
             error = L"Agent sent an invalid or unsupported packet header.";
-            return false;
+            return IoResult::Error;
         }
 
-        return true;
+        return IoResult::Success;
     }
 
     bool SendPacket(TcpSocket& socket, const PacketHeader& header,
@@ -177,7 +177,8 @@ void RemoteServer::HandleClient(TcpSocket& client) noexcept
 
     std::wstring error;
     PacketHeader helloHeader{};
-    if (!ReadHeader(client, helloHeader, 5000, error)
+    const auto helloResult = ReadHeader(client, helloHeader, 5000, error);
+    if (helloResult != IoResult::Success
         || helloHeader.type != MessageType::Hello
         || helloHeader.payloadSize != kHelloPayloadSize)
     {
@@ -264,12 +265,15 @@ void RemoteServer::HandleClient(TcpSocket& client) noexcept
         error.clear();
         const auto result = ReadHeader(client, incoming, 250, error);
 
-        if (result == false)
+        if (result == IoResult::Timeout)
+            continue;
+        if (result == IoResult::Closed)
         {
-            // A clean timeout means there is currently no control message.
-            if (error.empty())
-                continue;
-
+            SetStatus(L"Agent disconnected");
+            return;
+        }
+        if (result == IoResult::Error)
+        {
             SetStatus(L"Agent disconnected: " + error);
             return;
         }
