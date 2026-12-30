@@ -15,6 +15,7 @@ add_library(mosaic-shared STATIC
 )
 
 target_compile_features(mosaic-shared PUBLIC cxx_std_20)
+target_compile_definitions(mosaic-shared PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(mosaic-shared PUBLIC ws2_32)
 
 target_include_directories(mosaic-shared PUBLIC
