@@ -280,6 +280,17 @@ namespace mosaic::transport
         return socket_ != INVALID_SOCKET;
     }
 
+    std::uint16_t TcpListener::LocalPort() const noexcept
+    {
+        if (socket_ == INVALID_SOCKET)
+            return 0;
+        sockaddr_in6 address{};
+        int length = sizeof(address);
+        if (getsockname(socket_, reinterpret_cast<sockaddr*>(&address), &length) == SOCKET_ERROR)
+            return 0;
+        return ntohs(address.sin6_port);
+    }
+
     void TcpListener::Close() noexcept
     {
         if (socket_ != INVALID_SOCKET)
